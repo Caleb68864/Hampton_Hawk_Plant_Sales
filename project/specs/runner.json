@@ -1,0 +1,5 @@
+{
+  "test_command": ["bash", "project/specs/dotnet-test.sh"],
+  "test_env": {},
+  "integration_paths": "files under api/src and api/tests/HamptonHawksPlantSales.Tests"
+}
