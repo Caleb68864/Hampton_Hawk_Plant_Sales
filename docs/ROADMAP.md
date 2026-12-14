@@ -29,13 +29,16 @@ Left for the owner, since it is the agent instruction file.
 
 ### Checkpoint 2026-12-14 (agent session, for resuming)
 
-- Worktree `/home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214`, branch `chore/hardening-1214` (pushed; no PR yet).
-  Holds the roadmap findings below plus the Luna spec queue in `project/specs/` (01-06 = review items 1, 2, 3, 4, 5, 12).
-- Queue state at this checkpoint: 01-06 **running/not started** (run started with `--jobs 1`; specs share `Locks: svc`).
-  Audit: not yet run. No PRs opened or merged yet. Items 6-11 are deferred (need web/owner decisions).
-- Resume: `python3 /home/caleb/Projects/codex-luna/run_specs.py --repo <worktree> --jobs 1` (done specs are kept), then
-  `... --audit 5`, then `bash project/specs/dotnet-test.sh` (full unit suite), then open the PR, merge on green CI.
-  Uncommitted work lives only in that worktree until committed.
+- Worktree `/home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214`, branch `chore/hardening-1214` (pushed). Draft PR holds the
+  roadmap findings plus the Luna spec queue in `project/specs/` (specs 01-06 = review items 1, 2, 3, 4, 5, 12).
+- Queue state (owner paused Codex 2026-12-14 ~12:05; runner killed mid-run): 01 admin PIN guard = verified by runner;
+  02 draft status guard = verified by runner; 03 register adjust/void lock = MID-RUN (edits and tests in WIP commit `1f8d084`,
+  not runner-verified, report `reports/03.md` exists); 04, 05, 06 = not started. Audit = NOT RUN for all.
+- Full unit suite on the WIP tree: 646 passed, 2 skipped, 0 failed (Postgres race tests not run here).
+- DO NOT MERGE the product code until audited. Resume needs Codex (owner paused it on 2026-12-14):
+  `python3 /home/caleb/Projects/codex-luna/run_specs.py --repo <worktree> --jobs 1` (done specs kept; re-run 03), then
+  `--audit 5`, then `bash project/specs/dotnet-test.sh`, then un-draft the PR and merge on green CI.
+- Items 6-11 below are deferred (need web/owner decisions).
 
 ### Found by the 2026-12-14 hardening review (open; specs in `project/specs/` once queued)
 
