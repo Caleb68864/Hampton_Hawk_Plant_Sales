@@ -27,6 +27,38 @@ network, so it stays open. `CLAUDE.md`'s CI paragraph still names only
 `route-crawl` and `sale-day` (7 logins in the specs, 9 with the job's own steps).
 Left for the owner, since it is the agent instruction file.
 
+### Checkpoint 2026-12-14 (agent session, for resuming)
+
+- Worktree `/home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214`, branch `chore/hardening-1214` (pushed). Draft PR holds the
+  roadmap findings plus the Luna spec queue in `project/specs/` (specs 01-06 = review items 1, 2, 3, 4, 5, 12).
+- Queue state (owner paused Codex 2026-12-14 ~12:05; runner killed mid-run): 01 admin PIN guard = verified by runner;
+  02 draft status guard = verified by runner; 03 register adjust/void lock = MID-RUN (edits and tests in WIP commit `1f8d084`,
+  not runner-verified, report `reports/03.md` exists); 04, 05, 06 = not started. Audit = NOT RUN for all.
+- Full unit suite on the WIP tree: 646 passed, 2 skipped, 0 failed (Postgres race tests not run here).
+- DO NOT MERGE the product code until audited. Resume needs Codex (owner paused it on 2026-12-14):
+  `python3 /home/caleb/Projects/codex-luna/run_specs.py --repo <worktree> --jobs 1` (done specs kept; re-run 03), then
+  `--audit 5`, then `bash project/specs/dotnet-test.sh`, then un-draft the PR and merge on green CI.
+- Items 6-11 below are deferred (need web/owner decisions).
+
+### Found by the 2026-12-14 hardening review (open; specs in `project/specs/` once queued)
+
+Paths are under `api/src/HamptonHawksPlantSales.{Api,Infrastructure}/`.
+
+1. **HIGH - admin PIN guessable with no lockout via override headers.** `OrderService.cs:337-353`, `WalkUpService.cs:236-252`, `WalkUpRegisterService.cs:357-375` check `X-Admin-Pin` in-service; failures never reach `AdminPinActionFilter`'s counter, wrong PIN returns 400 (oracle), two use `!=`. Fix: one shared constant-time PIN check that records failures in the same `admin-pin-failures:{ip}` entry; use it from filter and all services.
+2. **HIGH - cancel/complete/reopen of a register Draft via generic routes loses stock or books an unpaid sale.** `OrderService.cs:213-232` (UpdateAsync), `:689-737` (BulkSetStatusAsync), `FulfillmentService.cs:598-611` (ForceCompleteOrderAsync). Fix: refuse any status change on `IsWalkUp && Status==Draft`; point to register Cancel/Close.
+3. **MEDIUM - register Adjust/Void can change a closed sale.** `WalkUpRegisterService.cs:258-272, 388-410` never lock/recheck the order row. Fix: `WalkUpRowLocks.LockOrdersAsync` then recheck Draft, as scan does.
+4. **MEDIUM - pickup scan/undo assume one line per plant.** `FulfillmentService.cs:142-185, 509-525`. Fix: scan picks oldest line with remaining units; undo picks a line with `QtyFulfilled>0`.
+5. **MEDIUM - walk-up line edit checks availability wrongly (oversell / false refusal).** `WalkUpService.cs:189`. Fix: check only the added amount, as `OrderService.UpdateLineAsync:395-402`.
+6. **MEDIUM - Undo has no request id; a resent Undo reverses a second scan.** `FulfillmentService.cs:462-484`, `FulfillmentController.cs:66-77`. Fix: accept event id/requestId; refuse already-undone.
+7. **MEDIUM - any signed-in role can delete/update orders, no PIN.** `OrdersController.cs:20, 110-133`. Fix: `[RequiresAdminPin]` on Delete; role policy on writes.
+8. **MEDIUM/LOW - session scan can take stock from an order cancelled concurrently.** `ScanSessionService.cs:294-309, 402-404`. Fix: lock + recheck member orders after line locks.
+9. **MEDIUM/LOW - Close Sale does not stop register/walk-up/order edits** though `SettingsController.cs:42` and `docs/cheatsheets/end-of-day.md:23` say it does. Decision needed on late pickup (cheatsheet line 36 says allowed; code blocks it).
+10. **LOW/MEDIUM - Pickup/LookupPrint can edit plant price/active and delete plants.** `PlantsController.cs:15, 99-147`. Fix: AdminOnly for create/update/delete.
+11. **LOW - password reset does not end existing sessions.** `CookiePrincipalValidator.cs:27-45`, `UserService.cs:120-130`. Fix: security-stamp claim.
+12. **LOW - order import skips the 1-10,000 quantity cap.** `OrderImportHandler.cs:262` (sum can overflow in `InventoryProtectionService.cs:135`). Fix: `LineQuantity.Max`, record an InvalidQuantity issue.
+
+Also noted: `ExceptionHandlerMiddleware.cs:59` returns raw EF `InvalidOperationException` text as 400; `ImportService.cs:307-314` has no size limit on PDF stream decompression (admin-only).
+
 ### Found by the 2026-11-21 audit, not yet fixed
 
 - None open (all fixed, see Done).

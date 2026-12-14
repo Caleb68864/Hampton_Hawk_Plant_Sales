@@ -270,6 +270,12 @@ public class WalkUpRegisterService : IWalkUpRegisterService
             // line's plant is checked against the request below, under the locks.
             await WalkUpRowLocks.LockPlantAsync(_db, request.PlantCatalogId);
             await WalkUpRowLocks.LockOrderLinesAsync(_db, new[] { lineId });
+            await WalkUpRowLocks.LockOrdersAsync(_db, new[] { orderId });
+
+            var stillDraft = await _db.Orders.AsNoTracking().AnyAsync(o =>
+                o.Id == orderId && o.DeletedAt == null && o.IsWalkUp && o.Status == OrderStatus.Draft);
+            if (!stillDraft)
+                throw new KeyNotFoundException("Draft order not found.");
 
             var line = await _db.OrderLines
                 .FirstOrDefaultAsync(l => l.Id == lineId && l.OrderId == orderId && l.DeletedAt == null)
@@ -350,28 +356,12 @@ public class WalkUpRegisterService : IWalkUpRegisterService
         }
     }
 
-    /// <summary>
-    /// Mirrors <c>WalkUpService.TryAdminOverride</c>: no PIN means no override, a
-    /// wrong PIN is rejected outright, and a valid PIN needs a reason for the audit log.
-    /// </summary>
     private bool TryAdminOverride(string? pin, string? reason)
     {
-        if (string.IsNullOrWhiteSpace(pin))
-            return false;
-
         var expectedPin = Environment.GetEnvironmentVariable("APP_ADMIN_PIN")
             ?? _configuration["AdminPin"]
             ?? string.Empty;
-
-        if (expectedPin.Length == 0 || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.UTF8.GetBytes(pin),
-                System.Text.Encoding.UTF8.GetBytes(expectedPin)))
-            throw new ValidationException("Invalid admin PIN.");
-
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new ValidationException("Admin reason is required for override.");
-
-        return true;
+        return AdminPinGuard.TryOverride(pin, reason, expectedPin);
     }
 
     public async Task<OrderResponse> VoidLineAsync(Guid orderId, Guid lineId, string adminReason)
@@ -408,6 +398,12 @@ public class WalkUpRegisterService : IWalkUpRegisterService
 
             await WalkUpRowLocks.LockPlantAsync(_db, plantCatalogId);
             await WalkUpRowLocks.LockOrderLinesAsync(_db, new[] { lineId });
+            await WalkUpRowLocks.LockOrdersAsync(_db, new[] { orderId });
+
+            var stillDraft = await _db.Orders.AsNoTracking().AnyAsync(o =>
+                o.Id == orderId && o.DeletedAt == null && o.IsWalkUp && o.Status == OrderStatus.Draft);
+            if (!stillDraft)
+                throw new KeyNotFoundException("Draft order not found.");
 
             var line = await _db.OrderLines
                 .FirstOrDefaultAsync(l => l.Id == lineId && l.OrderId == orderId && l.DeletedAt == null)

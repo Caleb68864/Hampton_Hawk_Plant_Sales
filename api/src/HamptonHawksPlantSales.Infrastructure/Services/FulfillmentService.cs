@@ -601,6 +601,9 @@ public class FulfillmentService : IFulfillmentService
             .FirstOrDefaultAsync(o => o.Id == orderId && o.DeletedAt == null)
             ?? throw new KeyNotFoundException("Order not found.");
 
+        if (order.IsWalkUp && order.Status == OrderStatus.Draft)
+            throw new ValidationException("Register drafts are closed or cancelled from the register (Close Sale / Cancel Sale), not here.");
+
         order.Status = OrderStatus.Complete;
         await _db.SaveChangesAsync();
 

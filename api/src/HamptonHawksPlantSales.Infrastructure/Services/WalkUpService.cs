@@ -235,20 +235,10 @@ public class WalkUpService : IWalkUpService
 
     private bool TryAdminOverride(string? pin, string? reason)
     {
-        if (string.IsNullOrWhiteSpace(pin))
-            return false;
-
         var expectedPin = Environment.GetEnvironmentVariable("APP_ADMIN_PIN")
             ?? _configuration["AdminPin"]
             ?? string.Empty;
-
-        if (pin != expectedPin)
-            throw new ValidationException("Invalid admin PIN.");
-
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new ValidationException("Admin reason is required for override.");
-
-        return true;
+        return AdminPinGuard.TryOverride(pin, reason, expectedPin);
     }
 
     private static string GeneratePickupCode()
