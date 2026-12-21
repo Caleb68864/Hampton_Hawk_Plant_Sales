@@ -11,7 +11,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # Drafts do not run CI (no failure emails for WIP); `gh pr ready` starts it.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Only superseded PR runs are cancelled. A run for a push to the default branch gets its own
@@ -23,6 +25,7 @@ concurrency:
 jobs:
   api:
     name: API (.NET)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,6 +53,7 @@ jobs:
     name: API against real Postgres (Testcontainers)
     # A separate job so a Docker or registry hiccup here shows up as its own red
     # X and cannot hide, or be hidden by, a unit-test failure in the job above.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -91,6 +95,7 @@ jobs:
     # web the way a volunteer would, and check the app actually answers -- through
     # the API directly, through the web container's proxy, and with a real login
     # against the migrated database.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -388,6 +393,7 @@ jobs:
 
   web:
     name: Web (Node ${{ matrix.node }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     defaults:
       run:

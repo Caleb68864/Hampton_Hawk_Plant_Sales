@@ -72,6 +72,8 @@ Also noted: `ExceptionHandlerMiddleware.cs:59` returns raw EF `InvalidOperationE
 
 ### Environment notes (not code)
 
+- Decided by agent (owner may revisit), 2026-12-21: CI skips draft PRs (`ready_for_review` trigger plus a per-job draft check) to stop failure emails from WIP pushes; `gh pr ready` starts CI. Pushes to main still run.
+
 - This machine has only .NET 10 runtimes; the net9.0 test hosts need
   `DOTNET_ROLL_FORWARD=Major dotnet test ...` to run here.
 - 2026-12-21: Postgres tests run locally via Docker, 42 passed, 0 skipped. Admin PIN lockout is a process-wide counter (30 failures/minute) separate from the per-IP filter counter; decided by agent (owner may revisit).
