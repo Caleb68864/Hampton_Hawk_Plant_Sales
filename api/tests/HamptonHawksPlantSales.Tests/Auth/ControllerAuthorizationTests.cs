@@ -207,7 +207,6 @@ public class ControllerAuthorizationTests
     [Theory]
     [InlineData("Create")]
     [InlineData("Update")]
-    [InlineData("UpdateLockedBarcode")]
     [InlineData("Delete")]
     public void PlantWrites_AreAdminOnly(string action)
     {

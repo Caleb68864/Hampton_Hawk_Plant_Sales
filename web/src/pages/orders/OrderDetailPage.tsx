@@ -11,6 +11,7 @@ import { ConfirmModal } from '@/components/shared/ConfirmModal.js';
 import { JoyPageShell } from '@/components/shared/JoyPageShell.js';
 import { TouchButton } from '@/components/shared/TouchButton.js';
 import { useAdminAuth } from '@/hooks/useAdminAuth.js';
+import { useAuthStore } from '@/stores/authStore.js';
 import type { Order } from '@/types/order.js';
 
 const ADMIN_OPERATOR = 'Order Detail Admin';
@@ -19,6 +20,7 @@ export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { requestAdminAuth } = useAdminAuth();
+  const isAdmin = useAuthStore((st) => st.hasRole('Admin'));
 
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
@@ -218,6 +220,7 @@ export function OrderDetailPage() {
                 Reset Order
               </button>
             )}
+            {isAdmin && (
             <button
               type="button"
               disabled={actionLoading}
@@ -226,6 +229,7 @@ export function OrderDetailPage() {
             >
               Delete Order
             </button>
+            )}
           </div>
         </div>
       </div>

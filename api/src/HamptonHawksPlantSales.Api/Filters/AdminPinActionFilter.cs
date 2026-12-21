@@ -55,7 +55,7 @@ public class AdminPinActionFilter : IAsyncActionFilter
         // Only failures count toward the lockout: a volunteer using the PIN correctly
         // all day must never be throttled, but a client guessing PINs is cut off.
         var clientKey = ClientKey(httpContext);
-        if (AdminPinFailures.IsLockedOut(clientKey))
+        if (!AdminPinFailures.TryReserve(clientKey))
         {
             _logger.LogWarning("Admin PIN locked out for {Client} (user {User}).",
                 clientKey, httpContext.User.Identity?.Name ?? "anonymous");
@@ -70,7 +70,6 @@ public class AdminPinActionFilter : IAsyncActionFilter
         // response timing does not leak how much of a guess matched.
         if (string.IsNullOrWhiteSpace(pin) || !PinMatches(pin, expectedPin))
         {
-            AdminPinFailures.RecordFailure(clientKey);
             _logger.LogWarning("Admin PIN rejected for user {User} from {Client} on {Method} {Path}.",
                 httpContext.User.Identity?.Name ?? "anonymous", clientKey, method, httpContext.Request.Path);
 
@@ -80,6 +79,8 @@ public class AdminPinActionFilter : IAsyncActionFilter
             };
             return;
         }
+
+        AdminPinFailures.Refund(clientKey);
 
         if (requiresReason && string.IsNullOrWhiteSpace(reason))
         {

@@ -25,16 +25,15 @@ public static class AdminPinGuard
             return false;
 
         var key = ClientKey ?? "unknown";
-        if (AdminPinFailures.IsLockedOut(key))
+        if (!AdminPinFailures.TryReserve(key))
             throw new ValidationException("Too many admin PIN attempts. Try again in a minute.");
 
         if (string.IsNullOrEmpty(expectedPin) || !CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(pin),
                 Encoding.UTF8.GetBytes(expectedPin)))
-        {
-            AdminPinFailures.RecordFailure(key);
             throw new ValidationException("Invalid admin PIN.");
-        }
+
+        AdminPinFailures.Refund(key);
 
         if (string.IsNullOrWhiteSpace(reason))
             throw new ValidationException("Admin reason is required for override.");

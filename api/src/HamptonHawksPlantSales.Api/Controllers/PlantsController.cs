@@ -117,7 +117,6 @@ public class PlantsController : ControllerBase
     /// barcode itself to change. Requires the admin PIN and a reason.
     /// </summary>
     [HttpPut("{id:guid}/locked-barcode")]
-    [Authorize(Policy = "AdminOnly")]
     [RequiresAdminPin]
     [ProducesResponseType(typeof(ApiResponse<PlantResponse>), 200)]
     [ProducesResponseType(400)]

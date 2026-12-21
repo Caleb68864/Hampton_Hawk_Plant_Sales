@@ -25,7 +25,7 @@ vi.mock('@/api/plants.js', () => ({
   },
 }));
 vi.mock('@/stores/authStore.js', () => ({
-  useAuthStore: <T,>(selector: (s: { openPinModal: typeof mockOpenPinModal }) => T) => selector({ openPinModal: mockOpenPinModal }),
+  useAuthStore: <T,>(selector: (s: { openPinModal: typeof mockOpenPinModal; hasRole: (r: string) => boolean }) => T) => selector({ openPinModal: mockOpenPinModal, hasRole: () => true }),
 }));
 
 import { PlantDetailPage } from '../PlantDetailPage.js';

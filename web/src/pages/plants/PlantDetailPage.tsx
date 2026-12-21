@@ -13,6 +13,7 @@ export function PlantDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const openPinModal = useAuthStore((st) => st.openPinModal);
+  const isAdmin = useAuthStore((st) => st.hasRole('Admin'));
   const isNew = id === 'new';
 
   const [plant, setPlant] = useState<Plant | null>(null);
@@ -220,7 +221,7 @@ export function PlantDetailPage() {
 
         <div className="flex items-center justify-between pt-4 border-t">
           <div>
-            {!isNew && (
+            {!isNew && isAdmin && (
               <button
                 type="button"
                 className="px-4 py-2 text-sm font-medium text-red-600 hover:text-red-700"

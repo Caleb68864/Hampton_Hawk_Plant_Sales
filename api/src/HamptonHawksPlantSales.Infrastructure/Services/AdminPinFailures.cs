@@ -37,7 +37,13 @@ public static class AdminPinFailures
         }
     }
 
-    public static void RecordFailure(string clientKey)
+    /// <summary>
+    /// Counts one attempt against the client's budget before its PIN is compared, in a
+    /// single step, so a burst of concurrent guesses cannot all slip past the limit.
+    /// Returns false (and counts nothing) when the client is already locked out. A
+    /// correct PIN must call <see cref="Refund"/> so only failures end up counted.
+    /// </summary>
+    public static bool TryReserve(string clientKey)
     {
         lock (Gate)
         {
@@ -48,6 +54,36 @@ public static class AdminPinFailures
                     Entries.Remove(key);
             }
 
+            if (!Live(clientKey, out var entry))
+            {
+                entry = new Entry { StartedAt = NowTicks() };
+                Entries[clientKey] = entry;
+            }
+            if (entry.Count >= MaxFailuresPerWindow)
+                return false;
+            entry.Count++;
+            return true;
+        }
+    }
+
+    /// <summary>Gives back a reservation after the PIN turned out to be correct.</summary>
+    public static void Refund(string clientKey)
+    {
+        lock (Gate)
+        {
+            if (Entries.TryGetValue(clientKey, out var entry) && entry.Count > 0)
+            {
+                entry.Count--;
+                if (entry.Count == 0)
+                    Entries.Remove(clientKey);
+            }
+        }
+    }
+
+    public static void RecordFailure(string clientKey)
+    {
+        lock (Gate)
+        {
             if (!Live(clientKey, out var entry))
             {
                 entry = new Entry { StartedAt = NowTicks() };
