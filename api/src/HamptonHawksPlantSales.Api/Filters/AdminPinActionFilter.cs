@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using HamptonHawksPlantSales.Core.DTOs;
+using HamptonHawksPlantSales.Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -11,10 +12,10 @@ namespace HamptonHawksPlantSales.Api.Filters;
 public class AdminPinActionFilter : IAsyncActionFilter
 {
     /// <summary>Rejected PIN attempts allowed per client address per window before lockout.</summary>
-    public const int MaxFailuresPerWindow = 30;
+    public const int MaxFailuresPerWindow = AdminPinFailures.MaxFailuresPerWindow;
 
     /// <summary>Length of the failure-counting window.</summary>
-    public static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan FailureWindow = AdminPinFailures.Window;
 
     private readonly IConfiguration _configuration;
     private readonly IMemoryCache _cache;
@@ -54,11 +55,10 @@ public class AdminPinActionFilter : IAsyncActionFilter
         // Only failures count toward the lockout: a volunteer using the PIN correctly
         // all day must never be throttled, but a client guessing PINs is cut off.
         var clientKey = ClientKey(httpContext);
-        var failureKey = $"admin-pin-failures:{clientKey}";
-        if (_cache.TryGetValue<FailureCounter>(failureKey, out var failures) && failures!.Count >= MaxFailuresPerWindow)
+        if (AdminPinFailures.IsLockedOut(clientKey))
         {
-            _logger.LogWarning("Admin PIN locked out for {Client} after {Failures} failures (user {User}).",
-                clientKey, failures.Count, httpContext.User.Identity?.Name ?? "anonymous");
+            _logger.LogWarning("Admin PIN locked out for {Client} (user {User}).",
+                clientKey, httpContext.User.Identity?.Name ?? "anonymous");
             context.Result = new JsonResult(ApiResponse<object>.Fail("Too many admin PIN attempts. Try again in a minute."))
             {
                 StatusCode = StatusCodes.Status429TooManyRequests
@@ -70,7 +70,7 @@ public class AdminPinActionFilter : IAsyncActionFilter
         // response timing does not leak how much of a guess matched.
         if (string.IsNullOrWhiteSpace(pin) || !PinMatches(pin, expectedPin))
         {
-            RecordFailure(failureKey);
+            AdminPinFailures.RecordFailure(clientKey);
             _logger.LogWarning("Admin PIN rejected for user {User} from {Client} on {Method} {Path}.",
                 httpContext.User.Identity?.Name ?? "anonymous", clientKey, method, httpContext.Request.Path);
 
@@ -105,23 +105,6 @@ public class AdminPinActionFilter : IAsyncActionFilter
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(pin),
             Encoding.UTF8.GetBytes(expectedPin));
-    }
-
-    private void RecordFailure(string failureKey)
-    {
-        // The window starts at the first failure and the counter is dropped when it
-        // lapses; the counter is a reference so later failures never extend it.
-        var counter = _cache.GetOrCreate(failureKey, entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = FailureWindow;
-            return new FailureCounter();
-        })!;
-        Interlocked.Increment(ref counter.Count);
-    }
-
-    private sealed class FailureCounter
-    {
-        public int Count;
     }
 
     private static string ClientKey(HttpContext httpContext)

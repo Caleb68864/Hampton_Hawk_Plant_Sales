@@ -13,8 +13,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HamptonHawksPlantSales.Tests.Services;
 
-public class AdminPinActionFilterTests
+public class AdminPinActionFilterTests : IDisposable
 {
+    public AdminPinActionFilterTests() => HamptonHawksPlantSales.Infrastructure.Services.AdminPinGuard.ResetForTests();
+    public void Dispose() => HamptonHawksPlantSales.Infrastructure.Services.AdminPinGuard.ResetForTests();
+
     [Fact]
     public async Task ForceComplete_WithoutPinHeader_Returns403()
     {

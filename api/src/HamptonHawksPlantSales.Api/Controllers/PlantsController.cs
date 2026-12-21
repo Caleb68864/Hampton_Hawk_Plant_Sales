@@ -76,6 +76,7 @@ public class PlantsController : ControllerBase
     /// <response code="200">The created plant.</response>
     /// <response code="400">Validation errors.</response>
     [HttpPost]
+    [Authorize(Policy = "AdminOnly")]
     [ProducesResponseType(typeof(ApiResponse<PlantResponse>), 200)]
     [ProducesResponseType(400)]
     public async Task<IActionResult> Create([FromBody] CreatePlantRequest request)
@@ -97,6 +98,7 @@ public class PlantsController : ControllerBase
     /// <response code="200">The updated plant.</response>
     /// <response code="400">Validation errors.</response>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = "AdminOnly")]
     [ProducesResponseType(typeof(ApiResponse<PlantResponse>), 200)]
     [ProducesResponseType(400)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePlantRequest request)
@@ -115,6 +117,7 @@ public class PlantsController : ControllerBase
     /// barcode itself to change. Requires the admin PIN and a reason.
     /// </summary>
     [HttpPut("{id:guid}/locked-barcode")]
+    [Authorize(Policy = "AdminOnly")]
     [RequiresAdminPin]
     [ProducesResponseType(typeof(ApiResponse<PlantResponse>), 200)]
     [ProducesResponseType(400)]
@@ -136,6 +139,7 @@ public class PlantsController : ControllerBase
     /// <response code="200">Deletion succeeded.</response>
     /// <response code="404">Plant not found.</response>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = "AdminOnly")]
     [ProducesResponseType(typeof(ApiResponse<bool>), 200)]
     [ProducesResponseType(404)]
     public async Task<IActionResult> Delete(Guid id)

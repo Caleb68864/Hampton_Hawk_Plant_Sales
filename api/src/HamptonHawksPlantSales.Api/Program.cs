@@ -230,6 +230,16 @@ using (var scope = app.Services.CreateScope())
 if (forwardedHeadersOptions is not null)
     app.UseForwardedHeaders(forwardedHeadersOptions);
 
+// Tell the shared PIN-failure counter which client this request is from. After the
+// forwarded-headers step, so behind a trusted proxy it is the real client address and
+// otherwise the socket peer; X-Forwarded-For from an untrusted sender is never read.
+app.Use(async (httpContext, next) =>
+{
+    HamptonHawksPlantSales.Infrastructure.Services.AdminPinGuard.ClientKey =
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    await next();
+});
+
 // Request logging wraps the exception handler, so it logs the status the client
 // actually got. Inside it, every exception mapped to a 4xx passed through first and
 // was logged as an Error "responded 500" with a stack trace.

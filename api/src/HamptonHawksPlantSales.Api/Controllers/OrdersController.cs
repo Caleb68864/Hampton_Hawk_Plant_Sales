@@ -122,6 +122,7 @@ public class OrdersController : ControllerBase
     /// <response code="200">Deletion succeeded.</response>
     /// <response code="404">Order not found.</response>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = "AdminOnly")]
     [ProducesResponseType(typeof(ApiResponse<bool>), 200)]
     [ProducesResponseType(404)]
     public async Task<IActionResult> Delete(Guid id)

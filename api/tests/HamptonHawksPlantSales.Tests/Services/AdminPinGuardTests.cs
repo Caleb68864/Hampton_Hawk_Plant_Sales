@@ -18,7 +18,7 @@ public class AdminPinGuardTests : IDisposable
     public AdminPinGuardTests()
     {
         AdminPinGuard.ResetForTests();
-        AdminPinGuard.UtcNow = () => InitialTime;
+        AdminPinFailures.Elapsed = () => TimeSpan.FromHours(1);
     }
 
     public void Dispose() => AdminPinGuard.ResetForTests();
@@ -79,7 +79,7 @@ public class AdminPinGuardTests : IDisposable
             act.Should().Throw<ValidationException>();
         }
 
-        AdminPinGuard.UtcNow = () => InitialTime.AddSeconds(61);
+        AdminPinFailures.Elapsed = () => TimeSpan.FromHours(1) + TimeSpan.FromSeconds(61);
         AdminPinGuard.TryOverride("1234", "Reason", "1234").Should().BeTrue();
     }
 
@@ -121,5 +121,27 @@ public class AdminPinGuardTests : IDisposable
         var lockedOut = () => service.AddWalkUpLineAsync(order.Id, request, "wrong", "Reason");
         await lockedOut.Should().ThrowAsync<ValidationException>()
             .WithMessage("Too many admin PIN attempts. Try again in a minute.");
+    }
+
+    [Fact]
+    public void One_clients_failures_do_not_lock_out_another_client()
+    {
+        AdminPinGuard.ClientKey = "10.0.0.1";
+        for (var attempt = 0; attempt < 30; attempt++)
+            ((Action)(() => AdminPinGuard.TryOverride("wrong", "Reason", "1234"))).Should().Throw<ValidationException>();
+        ((Action)(() => AdminPinGuard.TryOverride("1234", "Reason", "1234"))).Should().Throw<ValidationException>().WithMessage("Too many*");
+
+        AdminPinGuard.ClientKey = "10.0.0.2";
+        AdminPinGuard.TryOverride("1234", "Reason", "1234").Should().BeTrue();
+    }
+
+    [Fact]
+    public void Filter_and_override_failures_share_one_client_budget()
+    {
+        for (var i = 0; i < 15; i++) AdminPinFailures.RecordFailure("10.0.0.3");
+        AdminPinGuard.ClientKey = "10.0.0.3";
+        for (var attempt = 0; attempt < 15; attempt++)
+            ((Action)(() => AdminPinGuard.TryOverride("wrong", "Reason", "1234"))).Should().Throw<ValidationException>();
+        AdminPinFailures.IsLockedOut("10.0.0.3").Should().BeTrue();
     }
 }
