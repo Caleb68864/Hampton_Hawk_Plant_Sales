@@ -186,9 +186,17 @@ public class WalkUpService : IWalkUpService
 
             if (!isOverride)
             {
-                var (allowed, available, errorMessage) = await _protection.ValidateWalkupLineAsync(request.PlantCatalogId, request.QtyOrdered, orderId);
-                if (!allowed)
-                    throw new ValidationException(errorMessage!);
+                // Only new demand needs checking: on the same plant the line's existing
+                // quantity is already counted in commitments (do not exclude the order,
+                // or its other lines vanish from the sum); a moved line is all new demand.
+                var plantChanged = request.PlantCatalogId != line.PlantCatalogId;
+                var addedDemand = plantChanged ? request.QtyOrdered : request.QtyOrdered - line.QtyOrdered;
+                if (addedDemand > 0)
+                {
+                    var (allowed, _, errorMessage) = await _protection.ValidateWalkupLineAsync(request.PlantCatalogId, addedDemand);
+                    if (!allowed)
+                        throw new ValidationException(errorMessage!);
+                }
             }
 
             if (request.QtyOrdered < line.QtyFulfilled)

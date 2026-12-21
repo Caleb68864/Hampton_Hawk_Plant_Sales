@@ -40,22 +40,22 @@ Left for the owner, since it is the agent instruction file.
   `--audit 5`, then `bash project/specs/dotnet-test.sh`, then un-draft the PR and merge on green CI.
 - Items 6-11 below are deferred (need web/owner decisions).
 
-### Found by the 2026-12-14 hardening review (open; specs in `project/specs/` once queued)
+### Found by the 2026-12-14 hardening review (1-5 and 12 fixed 2026-12-21; 6-11 open: need owner or product decisions)
 
 Paths are under `api/src/HamptonHawksPlantSales.{Api,Infrastructure}/`.
 
-1. **HIGH - admin PIN guessable with no lockout via override headers.** `OrderService.cs:337-353`, `WalkUpService.cs:236-252`, `WalkUpRegisterService.cs:357-375` check `X-Admin-Pin` in-service; failures never reach `AdminPinActionFilter`'s counter, wrong PIN returns 400 (oracle), two use `!=`. Fix: one shared constant-time PIN check that records failures in the same `admin-pin-failures:{ip}` entry; use it from filter and all services.
-2. **HIGH - cancel/complete/reopen of a register Draft via generic routes loses stock or books an unpaid sale.** `OrderService.cs:213-232` (UpdateAsync), `:689-737` (BulkSetStatusAsync), `FulfillmentService.cs:598-611` (ForceCompleteOrderAsync). Fix: refuse any status change on `IsWalkUp && Status==Draft`; point to register Cancel/Close.
-3. **MEDIUM - register Adjust/Void can change a closed sale.** `WalkUpRegisterService.cs:258-272, 388-410` never lock/recheck the order row. Fix: `WalkUpRowLocks.LockOrdersAsync` then recheck Draft, as scan does.
-4. **MEDIUM - pickup scan/undo assume one line per plant.** `FulfillmentService.cs:142-185, 509-525`. Fix: scan picks oldest line with remaining units; undo picks a line with `QtyFulfilled>0`.
-5. **MEDIUM - walk-up line edit checks availability wrongly (oversell / false refusal).** `WalkUpService.cs:189`. Fix: check only the added amount, as `OrderService.UpdateLineAsync:395-402`.
+1. **FIXED 2026-12-21 (PR #92) - HIGH - admin PIN guessable with no lockout via override headers.** `OrderService.cs:337-353`, `WalkUpService.cs:236-252`, `WalkUpRegisterService.cs:357-375` check `X-Admin-Pin` in-service; failures never reach `AdminPinActionFilter`'s counter, wrong PIN returns 400 (oracle), two use `!=`. Fix: one shared constant-time PIN check that records failures in the same `admin-pin-failures:{ip}` entry; use it from filter and all services.
+2. **FIXED 2026-12-21 (PR #92) - HIGH - cancel/complete/reopen of a register Draft via generic routes loses stock or books an unpaid sale.** `OrderService.cs:213-232` (UpdateAsync), `:689-737` (BulkSetStatusAsync), `FulfillmentService.cs:598-611` (ForceCompleteOrderAsync). Fix: refuse any status change on `IsWalkUp && Status==Draft`; point to register Cancel/Close.
+3. **FIXED 2026-12-21 (PR #92) - MEDIUM - register Adjust/Void can change a closed sale.** `WalkUpRegisterService.cs:258-272, 388-410` never lock/recheck the order row. Fix: `WalkUpRowLocks.LockOrdersAsync` then recheck Draft, as scan does.
+4. **FIXED 2026-12-21 (PR #92) - MEDIUM - pickup scan/undo assume one line per plant.** `FulfillmentService.cs:142-185, 509-525`. Fix: scan picks oldest line with remaining units; undo picks a line with `QtyFulfilled>0`.
+5. **FIXED 2026-12-21 (PR #92) - MEDIUM - walk-up line edit checks availability wrongly (oversell / false refusal).** `WalkUpService.cs:189`. Fix: check only the added amount, as `OrderService.UpdateLineAsync:395-402`.
 6. **MEDIUM - Undo has no request id; a resent Undo reverses a second scan.** `FulfillmentService.cs:462-484`, `FulfillmentController.cs:66-77`. Fix: accept event id/requestId; refuse already-undone.
 7. **MEDIUM - any signed-in role can delete/update orders, no PIN.** `OrdersController.cs:20, 110-133`. Fix: `[RequiresAdminPin]` on Delete; role policy on writes.
 8. **MEDIUM/LOW - session scan can take stock from an order cancelled concurrently.** `ScanSessionService.cs:294-309, 402-404`. Fix: lock + recheck member orders after line locks.
 9. **MEDIUM/LOW - Close Sale does not stop register/walk-up/order edits** though `SettingsController.cs:42` and `docs/cheatsheets/end-of-day.md:23` say it does. Decision needed on late pickup (cheatsheet line 36 says allowed; code blocks it).
 10. **LOW/MEDIUM - Pickup/LookupPrint can edit plant price/active and delete plants.** `PlantsController.cs:15, 99-147`. Fix: AdminOnly for create/update/delete.
 11. **LOW - password reset does not end existing sessions.** `CookiePrincipalValidator.cs:27-45`, `UserService.cs:120-130`. Fix: security-stamp claim.
-12. **LOW - order import skips the 1-10,000 quantity cap.** `OrderImportHandler.cs:262` (sum can overflow in `InventoryProtectionService.cs:135`). Fix: `LineQuantity.Max`, record an InvalidQuantity issue.
+12. **FIXED 2026-12-21 (PR #92) - LOW - order import skips the 1-10,000 quantity cap.** `OrderImportHandler.cs:262` (sum can overflow in `InventoryProtectionService.cs:135`). Fix: `LineQuantity.Max`, record an InvalidQuantity issue.
 
 Also noted: `ExceptionHandlerMiddleware.cs:59` returns raw EF `InvalidOperationException` text as 400; `ImportService.cs:307-314` has no size limit on PDF stream decompression (admin-only).
 
@@ -72,6 +72,7 @@ Also noted: `ExceptionHandlerMiddleware.cs:59` returns raw EF `InvalidOperationE
 
 - This machine has only .NET 10 runtimes; the net9.0 test hosts need
   `DOTNET_ROLL_FORWARD=Major dotnet test ...` to run here.
+- 2026-12-21: Postgres tests run locally via Docker, 42 passed, 0 skipped. Admin PIN lockout is a process-wide counter (30 failures/minute) separate from the per-IP filter counter; decided by agent (owner may revisit).
 - Postgres tests run locally as of 2026-11-22 (`HH_POSTGRES_TESTS=1`, Docker reachable): 41 passed, 0 skipped.
   CI's `api-postgres` job still runs them on every push.
 - No stale git worktrees for this repo were found on 2026-11-09 (`git worktree list`
