@@ -122,3 +122,11 @@ Also noted: `ExceptionHandlerMiddleware.cs:59` returns raw EF `InvalidOperationE
 | `PickupScanSessionPage.handleEndSession` navigated before a failed close could show its error | 08-29 audit fixes | 82be6bc |
 | Lint hygiene and single `npm test` entry point (08-16 queue items 4 and 6) | `web/scripts/run-node-tests.mjs` | a578fb4, 2a3e542 |
 | Everything else in the 08-29 "Completed" and "Audit fixes" tables | see that report | |
+
+
+## CI failure audit 2026-12-14
+
+Runs since 2026-11-02 (`CI`): 2 failures.
+- (d) 11-16 `ci/sale-day-e2e` PR: `ubuntu-latest` became 26.04 and Playwright 1.59 refused to install chromium; fixed on main by `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64`. Revisit when Playwright lists 26.04; consider `runs-on: ubuntu-24.04` to stop image-migration surprises.
+- (d) 11-09 `wip:` push run with no failed job (platform blip).
+- Workflow fix (PR `ci/concurrency-2026-12-14`): `concurrency` now cancels only superseded pull-request runs; a push to the default branch gets its own group (run id) and is never cancelled. 
