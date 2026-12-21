@@ -137,3 +137,4 @@ Runs since 2026-11-02 (`CI`): 2 failures.
 - Workflow fix (PR `ci/concurrency-2026-12-14`): `concurrency` now cancels only superseded pull-request runs; a push to the default branch gets its own group (run id) and is never cancelled. 
 
 - Decided by agent (owner may revisit), 2026-12-21: order Delete and plant create/update/delete are AdminOnly (no PIN prompt, since the web UI has none for these); order Update stays open to POS/Pickup roles because NewOrderPage uses it.
+- Decided by agent (owner may revisit), 2026-12-21: CI concurrency group gives draft PR runs their own group (run id), so a draft run cannot cancel a ready-for-review run.
