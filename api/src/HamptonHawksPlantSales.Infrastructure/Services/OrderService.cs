@@ -220,6 +220,13 @@ public class OrderService : IOrderService
         if (request.Status == OrderStatus.Draft && order.Status != OrderStatus.Draft)
             throw new ValidationException("Draft is only for open register sales; choose another status.");
 
+        if (order.IsWalkUp && order.Status == OrderStatus.Draft && request.Status != order.Status)
+            throw new ValidationException("Register drafts are closed or cancelled from the register (Close Sale / Cancel Sale), not here.");
+
+        // Clearing IsWalkUp on a draft would hide it from every register-only guard.
+        if (order.IsWalkUp && order.Status == OrderStatus.Draft && !request.IsWalkUp)
+            throw new ValidationException("A register draft cannot be converted to a regular order; close or cancel it from the register.");
+
         order.CustomerId = request.CustomerId;
         order.SellerId = request.SellerId;
         order.Status = request.Status;
@@ -336,20 +343,10 @@ public class OrderService : IOrderService
 
     private bool TryAdminOverride(string? pin, string? reason)
     {
-        if (string.IsNullOrWhiteSpace(pin))
-            return false;
-
         var expectedPin = Environment.GetEnvironmentVariable("APP_ADMIN_PIN")
             ?? _configuration["AdminPin"]
             ?? string.Empty;
-
-        if (pin != expectedPin)
-            throw new ValidationException("Invalid admin PIN.");
-
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new ValidationException("Admin reason is required for override.");
-
-        return true;
+        return AdminPinGuard.TryOverride(pin, reason, expectedPin);
     }
 
     public async Task<OrderLineResponse> UpdateLineAsync(Guid orderId, Guid lineId, UpdateOrderLineRequest request)
@@ -642,6 +639,17 @@ public class OrderService : IOrderService
                     continue;
                 }
 
+                if (order.IsWalkUp && order.Status == OrderStatus.Draft)
+                {
+                    outcomes.Add(new BulkOrderOutcome
+                    {
+                        OrderId = orderId,
+                        Outcome = "Skipped",
+                        Reason = "Register drafts are closed or cancelled from the register (Close Sale / Cancel Sale), not here."
+                    });
+                    continue;
+                }
+
                 // Check eligibility: all lines must be fully fulfilled
                 var allFulfilled = order.OrderLines.All(l => l.QtyFulfilled >= l.QtyOrdered);
 
@@ -714,6 +722,17 @@ public class OrderService : IOrderService
                         OrderId = orderId,
                         Outcome = "Skipped",
                         Reason = "Order not found"
+                    });
+                    continue;
+                }
+
+                if (order.IsWalkUp && order.Status == OrderStatus.Draft && request.TargetStatus != order.Status)
+                {
+                    outcomes.Add(new BulkOrderOutcome
+                    {
+                        OrderId = orderId,
+                        Outcome = "Skipped",
+                        Reason = "Register drafts are closed or cancelled from the register (Close Sale / Cancel Sale), not here."
                     });
                     continue;
                 }

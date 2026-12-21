@@ -1,0 +1,332 @@
+OpenAI Codex v0.177.4
+--------
+workdir: /home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214
+model: gpt-6-luna
+provider: openai
+approval: on-request
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: medium
+reasoning summaries: none
+session id: 01a275bc-e265-7c02-b80b-f6c3d4b8bff5
+--------
+user
+# Standing rules (read first)
+
+Repo: ASP.NET (net9) + EF Core + Postgres plant-sale POS. Read `CLAUDE.md` at the repo root and `docs/ROADMAP.md`
+section "Found by the 2026-12-14 hardening review" (your spec names the item number).
+
+- Unit tests live in `api/tests/HamptonHawksPlantSales.Tests` (xUnit, Moq, FluentAssertions, EF InMemory via
+  `MockDbContextFactory`). Look at an existing test for the same service and copy its setup.
+- Run tests with: `bash project/specs/dotnet-test.sh <test file path>...` (filters by the file's class name).
+  No arguments runs the whole unit suite. Take your own baseline first.
+- The test file the spec names MUST contain a test that FAILS on the old code and passes on yours. Name tests
+  `Test_NN_...` following the spec's numbering. Never weaken or delete an existing test to pass; if an existing test
+  asserts the old (buggy) behaviour, update it and say so in your report.
+- Allowed files: only those the spec names, plus new test files. Do not touch `docs/ROADMAP.md`, web code, migrations.
+  On conflict, Allowed files wins; say so in the report.
+- NEVER connect to any database other than test InMemory. Do not run docker, `dotnet ef`, or the API.
+- No questions: choose the smaller, safer reading and record the decision in the report.
+- Keep changes minimal; match the surrounding code style. No new NuGet packages.
+- Write `project/specs/reports/NN.md` (NN = spec number) with sections `## Result` (first word: done, partial,
+  failed or blocked), `## Changes`, `## Decisions`, `## Not verified`.
+
+
+---
+
+Depends: 02
+Locks: svc
+Verify: api/tests/HamptonHawksPlantSales.Tests/WalkUp/RegisterAdjustVoidClosedTests.cs
+Requires: project/specs/reports/03.md
+
+# 03 - register Adjust and Void must lock and recheck the order (roadmap item 3)
+
+`WalkUpRegisterService.cs` (`api/src/HamptonHawksPlantSales.Infrastructure/Services/`): adjust (~lines 258-272) and void
+(~lines 388-410) check `Status == Draft` once before their transaction, never lock the order row inside, and never recheck.
+Close locks the order row (~line 483), so a Close that commits mid-adjust leaves a Complete order whose quantity changed.
+`ScanIntoDraftInternalAsync` (~lines 116-144) already does it right: copy its pattern.
+
+Do: inside each of the two transactions, after the existing line/plant/inventory locks, call the same
+`WalkUpRowLocks.LockOrdersAsync(...)` it uses, reload the order status, and if it is no longer Draft throw the same
+exception/message the pre-check uses (keep the pre-check). Keep the lock order identical to the scan path (see the lock-order
+rule in CLAUDE.md; do not reorder existing locks).
+
+Tests in `WalkUp/RegisterAdjustVoidClosedTests.cs`: InMemory cannot race, so test the recheck deterministically:
+- Test_01 adjust on an order already Complete is refused, line qty and inventory unchanged;
+- Test_02 void on an order already Complete refused, inventory unchanged;
+- Test_03 adjust on a Cancelled order refused;
+- Test_04 adjust and void on a real Draft still work (qty and inventory change as before).
+Also add one race test to `api/tests/HamptonHawksPlantSales.PostgresTests/` named `RegisterAdjustCloseRaceTests.cs`
+modelled on `RegisterDraftLifecycleRaceTests.cs` (it skips unless HH_POSTGRES_TESTS=1, which you must not set): adjust staged
+against Close, asserting the adjusted order never ends Complete with changed quantity. It only needs to compile here.
+
+codex
+I’ll inspect the repo guidance and roadmap item 3 first, then take the required test baseline and make only the specified service and test changes plus the report.
+exec
+/usr/bin/zsh -lc 'pwd && rg -n "''^|" CLAUDE.md docs/ROADMAP.md | head -n 260 && git status --short' in /home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214
+ succeeded in 508ms:
+/home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214
+docs/ROADMAP.md:1:# Roadmap
+docs/ROADMAP.md:2:
+docs/ROADMAP.md:3:Single list of open and done follow-ups. Sources: `docs/improve/2026-08-16-sweep-report.md`,
+docs/ROADMAP.md:4:`docs/improve/2026-08-29-sweep-report.md`, `docs/sale-day/hardening-checklist.md`,
+docs/ROADMAP.md:5:`docs/mobile-sale-day-readiness/`, `docs/findings/`. Keep this file current when an
+docs/ROADMAP.md:6:item is started, finished, or dropped. Ordered by sale-day impact.
+docs/ROADMAP.md:7:
+docs/ROADMAP.md:8:Last updated: 2026-11-22 (branch `feat/pickup-search-and-policy`).
+docs/ROADMAP.md:9:
+docs/ROADMAP.md:10:## Open
+docs/ROADMAP.md:11:
+docs/ROADMAP.md:12:### Sale-day impact: high
+docs/ROADMAP.md:13:
+docs/ROADMAP.md:14:- None open. (Lock order: done, see below.)
+docs/ROADMAP.md:15:
+docs/ROADMAP.md:16:### Sale-day impact: medium
+docs/ROADMAP.md:17:
+docs/ROADMAP.md:18:- **Login limiter 10/min and PIN lockout 30 failures/min, per client IP**
+docs/ROADMAP.md:19:  (`api/src/HamptonHawksPlantSales.Api/Configuration/RateLimitPolicies.cs`,
+docs/ROADMAP.md:20:  `Filters/AdminPinActionFilter.cs`). Since PR #77 the IP is the real client behind the
+docs/ROADMAP.md:21:  proxy. Confirm before sale day that venue devices do not share one IP (e.g. a
+docs/ROADMAP.md:22:  hotspot NAT between them and the server).
+docs/ROADMAP.md:23:
+docs/ROADMAP.md:24:As of 2026-11-22 the item above is the only open one: it needs the real venue
+docs/ROADMAP.md:25:network, so it stays open. `CLAUDE.md`'s CI paragraph still names only
+docs/ROADMAP.md:26:`sale-day.spec.ts` and "5 logins"; the compose job now runs `imports-reports`,
+docs/ROADMAP.md:27:`route-crawl` and `sale-day` (7 logins in the specs, 9 with the job's own steps).
+docs/ROADMAP.md:28:Left for the owner, since it is the agent instruction file.
+docs/ROADMAP.md:29:
+docs/ROADMAP.md:30:### Checkpoint 2026-12-14 (agent session, for resuming)
+docs/ROADMAP.md:31:
+docs/ROADMAP.md:32:- Worktree `/home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214`, branch `chore/hardening-1214` (pushed; no PR yet).
+docs/ROADMAP.md:33:  Holds the roadmap findings below plus the Luna spec queue in `project/specs/` (01-06 = review items 1, 2, 3, 4, 5, 12).
+docs/ROADMAP.md:34:- Queue state at this checkpoint: 01-06 **running/not started** (run started with `--jobs 1`; specs share `Locks: svc`).
+docs/ROADMAP.md:35:  Audit: not yet run. No PRs opened or merged yet. Items 6-11 are deferred (need web/owner decisions).
+docs/ROADMAP.md:36:- Resume: `python3 /home/caleb/Projects/codex-luna/run_specs.py --repo <worktree> --jobs 1` (done specs are kept), then
+docs/ROADMAP.md:37:  `... --audit 5`, then `bash project/specs/dotnet-test.sh` (full unit suite), then open the PR, merge on green CI.
+docs/ROADMAP.md:38:  Uncommitted work lives only in that worktree until committed.
+docs/ROADMAP.md:39:
+docs/ROADMAP.md:40:### Found by the 2026-12-14 hardening review (open; specs in `project/specs/` once queued)
+docs/ROADMAP.md:41:
+docs/ROADMAP.md:42:Paths are under `api/src/HamptonHawksPlantSales.{Api,Infrastructure}/`.
+docs/ROADMAP.md:43:
+docs/ROADMAP.md:44:1. **HIGH - admin PIN guessable with no lockout via override headers.** `OrderService.cs:337-353`, `WalkUpService.cs:236-252`, `WalkUpRegisterService.cs:357-375` check `X-Admin-Pin` in-service; failures never reach `AdminPinActionFilter`'s counter, wrong PIN returns 400 (oracle), two use `!=`. Fix: one shared constant-time PIN check that records failures in the same `admin-pin-failures:{ip}` entry; use it from filter and all services.
+docs/ROADMAP.md:45:2. **HIGH - cancel/complete/reopen of a register Draft via generic routes loses stock or books an unpaid sale.** `OrderService.cs:213-232` (UpdateAsync), `:689-737` (BulkSetStatusAsync), `FulfillmentService.cs:598-611` (ForceCompleteOrderAsync). Fix: refuse any status change on `IsWalkUp && Status==Draft`; point to register Cancel/Close.
+docs/ROADMAP.md:46:3. **MEDIUM - register Adjust/Void can change a closed sale.** `WalkUpRegisterService.cs:258-272, 388-410` never lock/recheck the order row. Fix: `WalkUpRowLocks.LockOrdersAsync` then recheck Draft, as scan does.
+docs/ROADMAP.md:47:4. **MEDIUM - pickup scan/undo assume one line per plant.** `FulfillmentService.cs:142-185, 509-525`. Fix: scan picks oldest line with remaining units; undo picks a line with `QtyFulfilled>0`.
+docs/ROADMAP.md:48:5. **MEDIUM - walk-up line edit checks availability wrongly (oversell / false refusal).** `WalkUpService.cs:189`. Fix: check only the added amount, as `OrderService.UpdateLineAsync:395-402`.
+docs/ROADMAP.md:49:6. **MEDIUM - Undo has no request id; a resent Undo reverses a second scan.** `FulfillmentService.cs:462-484`, `FulfillmentController.cs:66-77`. Fix: accept event id/requestId; refuse already-undone.
+docs/ROADMAP.md:50:7. **MEDIUM - any signed-in role can delete/update orders, no PIN.** `OrdersController.cs:20, 110-133`. Fix: `[RequiresAdminPin]` on Delete; role policy on writes.
+docs/ROADMAP.md:51:8. **MEDIUM/LOW - session scan can take stock from an order cancelled concurrently.** `ScanSessionService.cs:294-309, 402-404`. Fix: lock + recheck member orders after line locks.
+docs/ROADMAP.md:52:9. **MEDIUM/LOW - Close Sale does not stop register/walk-up/order edits** though `SettingsController.cs:42` and `docs/cheatsheets/end-of-day.md:23` say it does. Decision needed on late pickup (cheatsheet line 36 says allowed; code blocks it).
+docs/ROADMAP.md:53:10. **LOW/MEDIUM - Pickup/LookupPrint can edit plant price/active and delete plants.** `PlantsController.cs:15, 99-147`. Fix: AdminOnly for create/update/delete.
+docs/ROADMAP.md:54:11. **LOW - password reset does not end existing sessions.** `CookiePrincipalValidator.cs:27-45`, `UserService.cs:120-130`. Fix: security-stamp claim.
+docs/ROADMAP.md:55:12. **LOW - order import skips the 1-10,000 quantity cap.** `OrderImportHandler.cs:262` (sum can overflow in `InventoryProtectionService.cs:135`). Fix: `LineQuantity.Max`, record an InvalidQuantity issue.
+docs/ROADMAP.md:56:
+docs/ROADMAP.md:57:Also noted: `ExceptionHandlerMiddleware.cs:59` returns raw EF `InvalidOperationException` text as 400; `ImportService.cs:307-314` has no size limit on PDF stream decompression (admin-only).
+docs/ROADMAP.md:58:
+docs/ROADMAP.md:59:### Found by the 2026-11-21 audit, not yet fixed
+docs/ROADMAP.md:60:
+docs/ROADMAP.md:61:- None open (all fixed, see Done).
+docs/ROADMAP.md:62:
+docs/ROADMAP.md:63:### Product / policy calls
+docs/ROADMAP.md:64:
+docs/ROADMAP.md:65:- None open: each call above has been taken under the agent decision rule and is
+docs/ROADMAP.md:66:  recorded in the Done table as "Decided by agent".
+docs/ROADMAP.md:67:
+docs/ROADMAP.md:68:### Environment notes (not code)
+docs/ROADMAP.md:69:
+docs/ROADMAP.md:70:- This machine has only .NET 10 runtimes; the net9.0 test hosts need
+docs/ROADMAP.md:71:  `DOTNET_ROLL_FORWARD=Major dotnet test ...` to run here.
+docs/ROADMAP.md:72:- Postgres tests run locally as of 2026-11-22 (`HH_POSTGRES_TESTS=1`, Docker reachable): 41 passed, 0 skipped.
+docs/ROADMAP.md:73:  CI's `api-postgres` job still runs them on every push.
+docs/ROADMAP.md:74:- No stale git worktrees for this repo were found on 2026-11-09 (`git worktree list`
+docs/ROADMAP.md:75:  shows only the main checkout).
+docs/ROADMAP.md:76:
+docs/ROADMAP.md:77:## Done
+docs/ROADMAP.md:78:
+docs/ROADMAP.md:79:| item | where | commit |
+docs/ROADMAP.md:80:|---|---|---|
+docs/ROADMAP.md:81:| Fulfillment attribution follow-ups. **Decided by agent 2026-11-22 (owner may revisit):** (1) input method (camera / wedge / typed) is not recorded: it would be client-asserted, not proof, and nothing in the audit needs it. (2) Attribution stays per station login; no per-person logins or "who is scanning" prompt (sale-day friction). (3) Register scans, inventory adjustments, admin actions and import batches now carry `UserId` too: new `IUserAttributed`, stamped by `AppDbContext` on insert from `ICurrentUser` when the caller has not set it (nullable, no FK, migration `AddEventUserAttribution`, existing rows untouched). (4) The order page now shows a scan history (when, result, how, station login), with `GET .../events` returning the account's username. Unit tests: stamping (fails with it disabled), explicit/null user, the API's DI picking the context constructor that takes the user, username resolution; a component test for the history | `Core/Models/IUserAttributed.cs`, `AppDbContext`, `FulfillmentService.GetEventsAsync`, `components/orders/OrderScanHistory.tsx`, `OrderDetailPage` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:82:| Soft-deleting a customer, seller or plant dropped its orders from the per-entity reports while the totals kept them. **Decided by agent 2026-11-22 (owner may revisit):** sales by customer and by seller now also list soft-deleted customers/sellers that have counted sales, marked "(deleted)", so the rows add up to the totals; ones with no sales stay hidden. Plants are different: a deleted plant cannot be scanned (open orders for it would be stuck), and the line's fallback price comes through the soft-delete filter, so its older lines read $0 in every report, totals included. So a plant on any non-cancelled order can no longer be deleted ("mark it inactive instead"); unused plants still delete. Not changed: plants already deleted before this keep reading $0 for lines from before `UnitPrice` was recorded (fixing that means a data change, left to the owner). Unit tests fail on the old code; a Postgres test reads a deleted customer's row | `ReportService.GetSalesByCustomerAsync` / `GetSalesBySellerAsync`, `PlantService.DeleteAsync`, `PostgresTests/SalePriceTests.cs` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:83:| Import history and issue lists stopped at 100 batches / 200 issues with no way to see the rest; uploads had no server-side cap but Kestrel's 30 MB. **Decided by agent 2026-11-22 (owner may revisit):** history shows 50 at a time with "Load older imports"; an issue list loads every page (bounded by the file); the three import endpoints take at most 10 MB (`[RequestSizeLimit]`), the cap the Imports page already enforced, so a bigger request is a 413 before it is read. Imports still read the whole (capped) file, which the parsers need. Vitest for the page and the issue helper (fail on the old code), attribute test for the cap | `ImportsPage`, `web/src/api/imports.ts`, `ImportController` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:84:| `live-sale-kpi` is anonymous (projector) and publishes sale totals. **Decided by agent 2026-11-22 (owner may revisit):** keep it anonymous by default, so the projector works as it does today, and add `Reports__LiveSaleKpiAnonymous` (README, API environment variables): `false` makes it require a signed-in browser. Controller tests: default and `true` allow anonymous, `false` refuses anonymous (401) and still serves a signed-in user; the refusal test fails with the setting ignored | `ReportsController.GetLiveSaleKpi`, `README.md` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:85:| 500s echoed the raw exception text (SQL, type names, file paths) to the client. **Decided by agent 2026-11-22 (owner may revisit):** a 500 now sends "Unexpected server error (reference <trace id>)..." and logs the exception under that reference; 4xx messages, which are the ones written for volunteers and which `errorMessaging.ts` maps, still go out unchanged. `errorMessaging.ts` maps the reference message and the new 409 collision message to their guidance. The patterns that matched raw 500 text (deadlock, serialize access) now arrive as the 409 from the previous commit. Middleware test (fails with the old body), node tests (fail on the old patterns) | `ExceptionHandlerMiddleware`, `web/src/utils/errorMessaging.ts` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:86:| Order status hygiene. **Decided by agent 2026-11-22 (owner may revisit):** (1) `UpdateAsync` and bulk status refuse Draft as a target (Draft is the register's open-sale state and hides an order from every list and report); every other status change stays allowed, as before. (2) Reset keeps its behaviour (Complete -> InProgress, fulfilled quantities and stock untouched, the non-destructive reading); its API doc, which said it cleared progress, now says what it does. (3) `BarcodeLockedAt` (set by a plant's first scan) is now enforced: a plain edit cannot change a scanned plant's barcode (its labels are on plants); the new `PUT /api/plants/{id}/locked-barcode` with the admin PIN can, and the plant page prompts for it. A plant import upsert keeps a locked barcode, updates the other fields and records a `BarcodeLocked` issue. Unit tests fail with each check disabled; page test fails on the old page | `OrderService`, `FulfillmentController` doc, `PlantService.UpdateAsync`, `PlantsController.UpdateLockedBarcode`, `PlantImportHandler`, `PlantDetailPage` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:87:| Customer/seller deletes. **Decided by agent 2026-11-22 (owner may revisit):** single deletes now need the admin PIN and a reason, the same bar as the bulk deletes (a delete drops the record's orders out of lookups and per-entity reports). Creating and editing customers and sellers stays open to every LookupCapable role, so volunteers can still add a walk-in or fix a phone number. The detail pages prompt for the PIN; cancelling the prompt deletes nothing. Attribute test and page tests fail on the old code | `CustomersController.Delete`, `SellersController.Delete`, `web/src/api/customers.ts`, `sellers.ts`, `CustomerDetailPage`, `SellerDetailPage` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:88:| REQ-021 scanner demo page role gate (Admin-only, spec said Pickup + Admin). **Decided by agent 2026-11-22 (owner may revisit):** keep Admin-only, the verification report's recommendation and the stricter option; `docs/sale-day/device-checklist.md` already tells volunteers a supervisor opens it. No code change | `web/src/routes/mobileRouteConfig.ts` | (decision only) |
+docs/ROADMAP.md:89:| Pickup lookup: one grouped search instead of a customer search plus one orders request per matching customer (up to ~50 per settled search). **Decided by agent 2026-11-22 (owner may revisit):** the matching rule is the union of both old searches, so nothing the volunteer could find before is lost: `GET /api/orders?search=` matches order number, order barcode, and the customer's display name, last name, phone and pickup code, each as a case-insensitive substring (phone as typed, as the customer search did); walk-up register sales with no customer are not listed, as before. The order search previously lacked last name and phone. The page groups the one response by customer (`utils/pickupLookup.ts`), sorted by name; the A-Z tab pages through all orders (at most 10 x 200) instead of per-customer calls; more than 200 matches shows "Showing the first 200". Exact order-number auto-jump is unchanged. API test (last name and phone fail on the old search), node tests for the grouping, page test (one request; fails on the old page) | `OrderService.GetAllAsync`, `PickupLookupPage`, `utils/pickupLookup.ts` | `feat/pickup-search-and-policy` |
+docs/ROADMAP.md:90:| Revenue used quantity x the current catalog price, so raising a price after the sale rewrote past revenue in every report and the live KPI (10 x $5 taken, $60 reported). **Decided by agent 2026-11-21 (owner may revisit):** record the price on the line, never rewrite history. New nullable `OrderLines.UnitPrice` (numeric(10,2), migration `AddOrderLineUnitPrice`, no backfill), stamped by `AppDbContext` on save when a line is created by any path (orders, walk-up, register, imports) and again when a line moves to another plant; a price edit alone leaves existing lines alone. Reports, the live KPI, the close-sale cash check and the register's on-screen total use `UnitPrice ?? current catalog price ?? 0`, so lines from before the migration read as they did. "Price at sale" is the price when the line was created (for a preorder, when it was ordered, not when it was picked up). Unit tests fail with the old report math or without the stamping; a Postgres test runs a register sale, raises the price and reads $50 back | `OrderLine.UnitPrice`, `AppDbContext.StampLinePricesAsync`, `ReportService`, `WalkUpRegisterService`, `web/src/types/walkupRegister.ts`, `PostgresTests/SalePriceTests.cs` | `fix/audit-tail-and-sale-price` |
+docs/ROADMAP.md:91:| Database refusals came back as 500s with raw Postgres text: a serialization conflict or deadlock that outlived the retries (session and register scans), and constraint violations (check 23514, unique 23505, FK 23503, numeric overflow 22003). `ExceptionHandlerMiddleware` now answers 409 "Another station changed this at the same moment..." for 40001/40P01/transient, 400 or 409 with a plain message for the constraint codes, and still 500 for anything else (control test). Middleware tests fail on the old code. The audit's other 500, `ExpandAsync`'s `NotImplementedException`, was already a 400 (the controller catches it); nothing to change | `Api/Middleware/ExceptionHandlerMiddleware.cs` | `fix/audit-tail-and-sale-price` |
+docs/ROADMAP.md:92:| Pickup scan and manual fulfil checked the order's status only before their transaction: a bulk cancel committing in between let the scan take stock on the Cancelled order. Both now lock the order row last (canonical order) and recheck it. Manual fulfil also ran its transaction without the retry wrapper, so a serialization conflict reached the desk as a 400 reading "An exception has been raised that is likely due to a transient failure" (EF's `InvalidOperationException`); it now retries. `ScanStatusRaceTests` holds each before its first lock and commits the cancel in between: on the old code the scan succeeds and stock drops, and the manual fulfil fails with that transient-failure error; now both are refused with stock untouched | `FulfillmentService`, `PostgresTests/ScanStatusRaceTests.cs` | `fix/audit-tail-and-sale-price` |
+docs/ROADMAP.md:93:| Manual fulfil had no idempotency key: a request resent after a timeout fulfilled one more unit. `ManualFulfillRequest.RequestId`, checked before and again under the line lock, stored as the event's `IdempotencyKey` (same replay path as pickup scans); the pickup page reuses the id while the volunteer retries the same line. Service and page tests fail on the old code | `FulfillmentService.ManualFulfillAsync`, `ScanDtos`, `PickupScanPage` | `fix/audit-tail-and-sale-price` |
+docs/ROADMAP.md:94:| Web retry/timeout gaps. (1) Every scan page disabled its scan input while a scan was in flight, so the second of two quick scans (and its keystrokes) went nowhere. `ScanInput` takes `busy`: reads keep being taken, queue ("2 more scans waiting..."), and go to the server one at a time; register, pickup and pick-list pages use it. (2) The backend health check was a bare `fetch` with no timeout: a request lost when the Wi-Fi dropped never settled, no next check was scheduled, and the page never showed the backend as down; now aborted after 10 s like the axios client. (3) A pickup order or pick-list session that failed to load (network) said "Order not found" / "session not found" with no way back; it now says the load failed and offers Retry. (4) The label sheet printed short with no word when a requested plant failed to load; it now warns above the sheet (not printed). Tests fail on the old component/pages (the health-check one by mutation, the function was not exported before) | `ScanInput`, `WalkUpRegisterPage`, `PickupScanPage`, `PickupScanSessionPage`, `useBackendAvailability`, `PrintPlantLabelsPage` | `test/e2e-imports-audit-followups` |
+docs/ROADMAP.md:95:| Register and pickup on a flaky network. (1) When the register could not reach the server to look up its open draft (reload during a Wi-Fi blip) it treated that as "the sale is gone" and opened a fresh draft, abandoning the one being rung up, whose units it had already taken off the shelf. Now it keeps the draft id, says so, and offers Retry. (2) After a multi-quantity scan got no answer the quantity snapped back to 1, so the rescan got a new scan id (keyed on barcode + quantity) and the server applied both; register and pickup now keep the quantity until the server answers. (3) A pickup scan that got no answer made no sound. (4) The pickup success flash subtracted the requested quantity from the pre-scan total; it now shows the server's `orderRemainingItems`. (5) A Close Sale retried after a timeout got 404 although the sale had closed; it now returns the closed sale, payment as first recorded. Page tests fail on the old pages, the close test on the old service | `WalkUpRegisterPage`, `PickupScanPage`, `WalkUpRegisterService.CloseDraftAsync` | `test/e2e-imports-audit-followups` |
+docs/ROADMAP.md:96:| Preorder line edit/delete ran without locks while the line could be scanned. Lowering the ordered quantity read QtyFulfilled, a scan then raised it, and the save hit the fulfilled <= ordered check constraint (500). Deleting a line read "nothing fulfilled", a scan then fulfilled it, and the delete hid the line holding that stock (Undo could not find it). Both now run under the plant and line locks a scan takes (the walk-up path already did; the unlocked method is gone). `PreorderLineEditRaceTests` stages each with `Interleave`: on the old code the edit throws `DbUpdateException` (23514) and the delete leaves 9 on hand with the unit on a deleted line; on the new code the scan queues, then gets AlreadyFulfilled / WrongOrder | `OrderService.UpdateLineAsync`, `OrderService.DeleteLineAsync`, `PostgresTests/PreorderLineEditRaceTests.cs` | `test/e2e-imports-audit-followups` |
+docs/ROADMAP.md:97:| Imports and report read-back in the browser E2E (left out of the route crawl). `.e2e/imports-reports.spec.ts` uploads plants (a quoted name with a comma, a `$4.50` price, one bad price), inventory and orders through the Imports page, checks the summaries, what was written, the history tab and its issue list, then sells some (a pickup scan, a cash register sale) and reads sales by plant/customer/seller, payment breakdown and daily sales back from the API and the pages. The browser runs in America/Chicago, so Daily Sales must list today's local date with today's sales. Against the web image from `21ea281` (before the report date fix) it fails there; against this branch, 8/8 green with the other two specs. CI's compose job now logs in 9 times of the limiter's 10/min | `.e2e/imports-reports.spec.ts`, `.github/workflows/ci.yml` | `test/e2e-imports-audit-followups` |
+docs/ROADMAP.md:98:| Input validation that reached the database as 500s or bad rows. Line quantities were validated only on `POST /orders`: the walk-up add/update and single-line add routes saved 0 (an empty line) and let a negative through the availability check to the `QtyFulfilled <= QtyOrdered` check constraint (500). One rule now (`LineQuantity`, 1..10,000) on every route that sets a quantity, the ceiling also keeping quantity sums clear of `int` overflow (two lines of 1.5 billion summed negative and passed the walk-up check). Plant prices are held to the column, numeric(10,2): 100,000,000 overflowed (500) and 2.675 was rounded on save while the response echoed 2.675. Validator and service tests fail on the old code. The 10,000 ceiling is a sanity bound chosen by the agent, not a sale rule | `Core/Validators/LineQuantity.cs`, `CreateOrderValidator`, `Create/UpdatePlantValidator`, `WalkUpService`, `OrderService` | `test/e2e-imports-reports-bughunt` |
+docs/ROADMAP.md:99:| Register sale integrity. (1) A register scan in flight while its draft was cancelled committed after the cancel: the cancel restored only the lines it had read, and the scan then took its stock on the deleted draft (units lost). (2) Close took no locks, so a scan in flight could add units to the Complete order after payment. The scan checked the draft's status before its transaction and never again. Now the scan locks the draft's order row after its plant/line locks and rechecks it is still a Draft; cancel reads its lines inside its transaction and locks the order row; close runs in a serializable transaction under the same lock. Three `Interleave` race tests (`RegisterDraftLifecycleRaceTests`), all failing on the old code (B's stock 4 not 5; 2 units on the order vs 1 paid; the queued scan succeeding); on the new code the late cancel/close hit 40001 and retry with the line included. (3) Close accepted negative tender, overflowing tender (numeric(12,2), a 500) and cash short of the total (closed as paid, "Change due $0.00"); now 400s, and the register page shows "short by" and disables Confirm Close. Payment methods are stored in one spelling (`cash` -> `Cash`). (4) The scan input stayed live behind the Close Sale dialog, so a barcode read there joined the sale after the total was shown; disabled while the dialog is open or closing, and a disabled `ScanInput` submits nothing. (5) `DELETE /api/orders/{id}` on a register draft holding stock left those units gone; refused with a pointer to Cancel Sale (empty drafts still delete) | `WalkUpRegisterService`, `OrderService.DeleteAsync`, `WalkUpRegisterPage`, `ScanInput`, `types/walkupRegister.ts`, `PostgresTests/RegisterDraftLifecycleRaceTests.cs` | `test/e2e-imports-reports-bughunt` |
+docs/ROADMAP.md:100:| Scan integrity (found by a read-only audit, each confirmed in code). (1) The phone's camera refused every printed plant label: labels are the SKU zero-padded to 12 digits, which the page classed as an order number and answered "Wrong code type" without asking the server; it also sent the padded value, which the server cannot match. Now every read goes to the server through `toScanLookupValue` (as the desktop pages do) and the hint shows only when an order-shaped code comes back NotFound. (2) Pick-list session scans filled lines on Cancelled and Complete member orders (only Draft was excluded), oldest order first, so a cancelled order took the stock; the session total also counted cancelled lines and never reached 0. Now only Open/InProgress take stock. (3) Session scans had no idempotency key: a resent request fulfilled another unit, possibly on another member's order. `ScanInSessionRequest.ScanId` (retry-stable on the web, as for order scans), checked under the session lock; only the first event of a split scan carries it (unique `(OrderId, IdempotencyKey)`). (4) A pickup scan or manual fulfil on a soft-deleted order took stock (its lines are not deleted with it); now refused. (5) A scan on an order id that does not exist wrote an event that failed its FK and returned 500; now 404 before any write. Unit tests fail on the old code (service mutations for the session fixes, which change a signature); 3 new Postgres tests; web tests fail on the old page/hook | `MobilePickupScanPage`, `useScanWorkflow`, `ScanSessionService`, `FulfillmentService`, `ScanSessionDtos`, `PostgresTests/SessionScanIntegrityTests.cs` | `test/e2e-imports-reports-bughunt` |
+docs/ROADMAP.md:101:| Report dates were UTC, so sale-day reports were wrong in US timezones. (1) The date pickers sent a bare `YYYY-MM-DD` that the API reads as an exclusive UTC-midnight `to`, so choosing today as the end date (Daily Sales' default) dropped every sale made today until ~6-7pm; now `reportsApi` sends local-day bounds with the end date inclusive (Daily Sales, Payment Breakdown, Walk-up vs Preorder). (2) Daily Sales bucketed by UTC date, so evening sales landed on tomorrow's row; it now takes the browser's `timeZone` (unknown or missing zone = UTC, as before). (3) Its date labels parsed the `DateOnly` as UTC and showed the day before. (4) Live KPI "orders/items today" reset at UTC midnight; it takes `timeZone` too. (5) A `to`/`from` bound bound as a Local `DateTime` was relabelled as UTC instead of converted. (6) CSV export filenames used the UTC date. Tests: web vitest (3 of 4 range/timezone cases fail on the old `reports.ts`), node tests pinned to America/Chicago (fail with the old formatters), API unit tests (timezone bucketing and the Local-kind bound fail with the old lines restored; the live KPI test shows UTC vs venue day) | `web/src/utils/reportDateRange.ts`, `web/src/api/reports.ts`, `web/src/pages/reports/*`, `ReportService`, `ReportsController` | `test/e2e-imports-reports-bughunt` |
+docs/ROADMAP.md:102:| Route crawl rebuilt (the 08-29 harness swept all routes but was never tracked). `.e2e/route-crawl.spec.ts` seeds a plant, seller, customer, order, register draft and scan session, then opens all 59 routes in `web/src/App.tsx` (admin, print, mobile) as the admin and fails on an uncaught page error, a 5xx from `/api`, the 404 page, or ending on another path (e.g. bounced to `/login`). A second test parses App.tsx and fails when a route has no crawl entry or an entry has no route. One login, so CI's compose job is at 8 of the limiter's 10/min. Found no bugs: 7/7 green locally against images built from `03f578a` (crawl then sale-day, same DB, as CI orders them). Mutation proof: an injected 500 on `/api/sellers/*`, a thrown error on `/settings`, a bad `/docs` URL and cleared cookies before `/mobile/account` were each reported; deleting the `docs` entry failed the App.tsx check. Not covered: imports and report read-back from the 08-29 run | `.e2e/route-crawl.spec.ts`, `.github/workflows/ci.yml` | `test/e2e-route-crawl` |
+docs/ROADMAP.md:103:| Wire `.e2e/` into CI. Done in PR #83 (`03f578a`): the `compose` job runs the Playwright specs against `docker compose up`; green on main, run 43922198101 (2026-11-16, "5 passed") | `.github/workflows/ci.yml`, `.e2e/` | PR #83 |
+docs/ROADMAP.md:104:| Every refused register scan (over walk-up availability, out of stock, unknown barcode) logged an EF Core Error, "An error occurred using a transaction" (found by the browser E2E run). Cause: the refusal branch called `RollbackQuietlyAsync` and threw, then the catch-all called it again on the completed transaction; Npgsql rejects the second rollback, EF logs that at Error under `Microsoft.EntityFrameworkCore.Database.Transaction`, and only the exception was swallowed. `RollbackQuietlyAsync` now skips a transaction that is already complete (`DbTransaction.Connection == null`), so it fixes every caller (register, scan sessions, fulfillment, orders, inventory). Real failures still log: no EF category is filtered. Log-capturing Postgres tests; the refusal test fails on the old code, two controls prove Error logs still surface | `WalkUpRowLocks.RollbackQuietlyAsync`, `PostgresTests/RefusedScanLoggingTests.cs` | `fix/refused-scan-log-noise` |
+docs/ROADMAP.md:105:| Race tests for the two lock-order changes that had none, in `LockOrderRaceTests`. Walk-up line move: two moves on one walk-up order swapping lines between plants A and B, run through both routes (`WalkUpService.UpdateWalkUpLineAsync`, `OrderService.UpdateLineAsync`; new `[PostgresTheory]`), held before the line write. Cancel-draft: two drafts that rang up A and B in opposite orders, the first cancel held before its second plant lock. Reverting each (lock only the new plant; drop the plant-id sort) gives 40P01 in all three cases (retried, so the callers still succeed), restored code none. Found on the way: `UpdateWalkUpLineAsync` threw `NullReferenceException` after committing whenever the line moved to a plant not tracked by the context (every real request: EF nulls the navigation on save), so `PUT /api/walkup/orders/{id}/lines/{lineId}` with a new plant would return 500 although the move was saved (reasoned from the service; not exercised over HTTP); fixed with a null-safe check, unit test fails without it. Web `FulfillmentEvent` type now declares `userId` and `source` (no UI) | `PostgresTests/LockOrderRaceTests.cs`, `PostgresTests/Infrastructure/Interceptors.cs`, `PostgresTests/Infrastructure/PostgresFactAttribute.cs`, `WalkUpService`, `Tests/Services/WalkUpServiceTests.cs`, `web/src/types/fulfillment.ts` | `test/lock-order-gaps` |
+docs/ROADMAP.md:106:| Fulfillment events carry `UserId` (signed-in account, from the cookie's NameIdentifier via new `ICurrentUser`/`HttpCurrentUser`) and `Source` (`PickupScan`/`SessionScan`/`ManualFulfill`/`Undo`, set by the server). Nullable columns, migration `AddFulfillmentEventAttribution`, no FK so the row outlives the account. Returned on `GET .../events`. Unit tests fail with the stamping removed (4 of 5; the fifth tests `HttpCurrentUser` alone). Audit guide SQL corrected to the real PascalCase table names. Open questions under "Product / policy calls" | `Core/Models/FulfillmentEvent.cs`, `Core/Interfaces/ICurrentUser.cs`, `Api/Configuration/HttpCurrentUser.cs`, `FulfillmentService`, `ScanSessionService`, `Tests/Services/FulfillmentEventAttributionTests.cs`, `docs/mobile-sale-day-readiness/07-audit-troubleshooting.md` | `fix/canonical-lock-order` |
+docs/ROADMAP.md:107:| One canonical lock order across the stock write paths (pickup scan, manual fulfil, undo, session scan, register scan/adjust/void/cancel, `WalkUpRowLocks` callers in `WalkUpService`/`OrderService`, inventory adjust/set, bulk order status). Order and rationale on `WalkUpRowLocks`: ScanSessions, then per plant (ascending id) PlantCatalogs -> Inventories -> OrderLines, then Orders, then FulfillmentEvents. The plant lock comes first even where the plant is not written, because event/adjustment/line inserts take `FOR KEY SHARE` on it. Seven `Interleave.RunAsync` tests (`LockOrderRaceTests`), one per formerly inverted pair (manual fulfil/scan, scan/register, session scan/scan, register adjust/scan, stock adjust/register, undo/walk-up add, bulk status/bulk status); all seven saw 40P01 on the old code (on the bulk pair it reached the caller as a raw `PostgresException`, there is no retry) and none on the new. 40001 still occurs under SERIALIZABLE and is retried. The two ordering-only changes (walk-up line move, register cancel-draft) got their race tests in `test/lock-order-gaps` (row below) | `Data/WalkUpRowLocks.cs`, `FulfillmentService`, `ScanSessionService`, `WalkUpRegisterService`, `InventoryService`, `OrderService`, `WalkUpService`, `PostgresTests/LockOrderRaceTests.cs` | `fix/canonical-lock-order` |
+docs/ROADMAP.md:108:| Register "Manager Override" could never succeed: it matched the barcode against `plantSku`/`plantName` and fell back to a plain scan the server refused again. The register scan now takes an optional `X-Admin-Pin`/`X-Admin-Reason` (same `TryAdminOverride` as AdjustLine), skips only the availability check, still stops at on-hand, and logs `WalkUpRegisterScanOverride`. The page re-sends the refused scan at the requested quantity with a fresh scan id. Unit, page and Postgres tests; the service and page tests fail on the old code | `WalkUpRegisterService.ScanIntoDraftAsync`, `WalkUpRegisterController.Scan`, `web/src/pages/walkup/WalkUpRegisterPage.tsx`, `web/src/api/walkupRegister.ts` | `fix/sale-day-register` |
+docs/ROADMAP.md:109:| Register scan idempotency kept only the last scanId per line, so a late retry of an older scan re-applied. New `WalkUpRegisterScans` table, unique `(OrderId, ScanId)`, migration `AddWalkUpRegisterScans`; the line's key is still checked for drafts opened before the migration. `DeleteAllOrdersAsync` clears the new table (its Restrict FK would otherwise 23503 the wipe; proved by mutation against Postgres) | `WalkUpRegisterService`, `Core/Models/WalkUpRegisterScan.cs`, `OrderService.DeleteAllOrdersAsync` | `fix/sale-day-register` |
+docs/ROADMAP.md:110:| `ScanInput` silently dropped the second of two identical plants scanned within 2 s. Window narrowed to 400 ms (hardware double-read only) and a status line now says when a read is dropped; optional `onDuplicateIgnored` prop | `web/src/components/pickup/ScanInput.tsx`, `__tests__/ScanInput.test.tsx` | b73e61c |
+docs/ROADMAP.md:111:| Mobile order lookup logged the customer's pickup code to `console.debug` despite its comment (hardening-checklist item 8, REGRESSION:LOW). Now logs `codeLength`; the test that pinned the leak now pins the redaction | `web/src/pages/mobile/MobileOrderLookupPage.tsx`, `__tests__/MobileOrderLookupPage.test.tsx` | f16edc9, a7b58f3 |
+docs/ROADMAP.md:112:| A superseded pickup lookup kept firing its per-customer order requests (up to 50 at once). It now stops once superseded and caps concurrency at 4. Two new tests, both failing on the old page | `web/src/pages/pickup/PickupLookupPage.tsx`, `__tests__/PickupLookupPage.test.tsx` | dc2e9f6 |
+docs/ROADMAP.md:113:| Mobile scan page rendered the previous "Accepted" message beside a new recoverable/error message: polite region (4 s TTL) and assertive region both held text. A new announcement now clears the other region. Verified from code and a unit test, not re-checked on a device | `web/src/components/mobile/joy/JoyAriaLive.tsx`, `__tests__/JoyAriaLive.test.tsx` | ff4aaeb |
+docs/ROADMAP.md:114:| Web `FulfillmentResultType` lacked the API's `Undone` | `web/src/types/fulfillment.ts`, `ScanHistoryList.tsx`, `ScanFeedbackBanner.tsx` | 6ca0874 |
+docs/ROADMAP.md:115:| Hardening-checklist TODO: `MobilePickupLookupPage` 401 handling. Verified: redirects to `/login` via `isSessionExpired` | `web/src/pages/mobile/MobilePickupLookupPage.tsx` | (verified, no change) |
+docs/ROADMAP.md:116:| Postgres-backed integration tests (Testcontainers) | `api/tests/HamptonHawksPlantSales.PostgresTests`, CI `api-postgres` | PR #67 |
+docs/ROADMAP.md:117:| CI compose job (`docker compose up --build` probed) | `.github/workflows/ci.yml` | PR #67 |
+docs/ROADMAP.md:118:| Secure cookie on a plain-HTTP LAN fallback / forwarded headers | API auth + `UseForwardedHeaders` | PR #75, #77 |
+docs/ROADMAP.md:119:| `PickupScanSessionPage.handleEndSession` navigated before a failed close could show its error | 08-29 audit fixes | 82be6bc |
+docs/ROADMAP.md:120:| Lint hygiene and single `npm test` entry point (08-16 queue items 4 and 6) | `web/scripts/run-node-tests.mjs` | a578fb4, 2a3e542 |
+docs/ROADMAP.md:121:| Everything else in the 08-29 "Completed" and "Audit fixes" tables | see that report | |
+CLAUDE.md:1:# Hampton Hawks Plant Sales
+CLAUDE.md:2:
+CLAUDE.md:3:## Tech Stack
+CLAUDE.md:4:- **API:** .NET 9 / ASP.NET Core, EF Core 9 + Npgsql (PostgreSQL 16), FluentValidation, Serilog, CsvHelper, ClosedXML
+CLAUDE.md:5:- **Web:** React 19, TypeScript 5.9, Vite 7, Tailwind CSS v4, React Router v7, Zustand 5, Axios
+CLAUDE.md:6:- **Infra:** Docker Compose (postgres, api, web)
+CLAUDE.md:7:
+CLAUDE.md:8:## Project Structure
+CLAUDE.md:9:```
+CLAUDE.md:10:api/
+CLAUDE.md:11:  src/HamptonHawksPlantSales.Api/           # Controllers, filters, middleware, Program.cs
+CLAUDE.md:12:  src/HamptonHawksPlantSales.Core/          # Models, interfaces, DTOs, validators, enums
+CLAUDE.md:13:  src/HamptonHawksPlantSales.Infrastructure/ # EF Core, services, migrations, data config
+CLAUDE.md:14:  tests/HamptonHawksPlantSales.Tests/       # xUnit + Moq + FluentAssertions
+CLAUDE.md:15:web/
+CLAUDE.md:16:  src/pages/        # Route pages
+CLAUDE.md:17:  src/components/   # Shared + feature components
+CLAUDE.md:18:  src/api/          # Axios API client layer
+CLAUDE.md:19:  src/stores/       # Zustand stores
+CLAUDE.md:20:  src/types/        # TypeScript types
+CLAUDE.md:21:```
+CLAUDE.md:22:
+CLAUDE.md:23:## Build & Test
+CLAUDE.md:24:```bash
+CLAUDE.md:25:# Build API
+CLAUDE.md:26:cd api && dotnet build HamptonHawksPlantSales.sln
+CLAUDE.md:27:
+CLAUDE.md:28:# Run tests
+CLAUDE.md:29:cd api && dotnet test HamptonHawksPlantSales.sln
+CLAUDE.md:30:
+CLAUDE.md:31:# EF migrations
+CLAUDE.md:32:dotnet ef migrations add <Name> --project src/HamptonHawksPlantSales.Infrastructure --startup-project src/HamptonHawksPlantSales.Api
+CLAUDE.md:33:
+CLAUDE.md:34:# Web
+CLAUDE.md:35:cd web && npm install && npm run build
+CLAUDE.md:36:cd web && npm test          # node:test (src/**/*.test.ts outside __tests__/) then vitest (__tests__/)
+CLAUDE.md:37:cd web && npm run lint      # must stay at 0 problems
+CLAUDE.md:38:```
+CLAUDE.md:39:
+CLAUDE.md:40:Web test placement: pure-logic tests sit next to their module as `*.test.ts`
+CLAUDE.md:41:(node:test, no DOM); anything that renders or imports `.tsx` goes under
+CLAUDE.md:42:`__tests__/` (vitest + jsdom). `scripts/run-node-tests.mjs` globs the former.
+CLAUDE.md:43:
+CLAUDE.md:44:Most API unit tests use EF InMemory (`MockDbContextFactory`), which enforces
+CLAUDE.md:45:neither unique indexes, FKs, check constraints, row locks nor transactions.
+CLAUDE.md:46:Deleting the unique index on `Customer.PicklistBarcode` leaves 534 of 535 tests
+CLAUDE.md:47:green — that is the size of the blind spot, and it is how a filtered unique
+CLAUDE.md:48:index shipped with nothing assigning a value.
+CLAUDE.md:49:
+CLAUDE.md:50:For anything that depends on a constraint, use `ConstraintEnforcingDbContext`
+CLAUDE.md:51:(`Helpers/`), which builds the same model on SQLite and does enforce unique
+CLAUDE.md:52:indexes, partial indexes and check constraints. It is still not Postgres: no
+CLAUDE.md:53:`SELECT ... FOR UPDATE`, no SERIALIZABLE retries, no 23505 codes, no `jsonb` or
+CLAUDE.md:54:collation semantics. Every file using it carries a control test asserting the
+CLAUDE.md:55:provider really rejects a duplicate, so it cannot quietly become a suite that
+CLAUDE.md:56:proves nothing.
+CLAUDE.md:57:
+CLAUDE.md:58:Row locks, SERIALIZABLE retries and SQLSTATE handling are tested against real
+CLAUDE.md:59:Postgres in `api/tests/HamptonHawksPlantSales.PostgresTests` (Testcontainers,
+CLAUDE.md:60:`postgres:16`, schema from the real migrations, fresh database per test). Those
+CLAUDE.md:61:tests are `[PostgresFact]`s that skip unless `HH_POSTGRES_TESTS=1`, so a plain
+CLAUDE.md:62:`dotnet test` works without Docker. CI's `api-postgres` job sets the variable
+CLAUDE.md:63:and fails if any of them is skipped. Since 2026-11-16 Docker is reachable here,
+CLAUDE.md:64:so run them locally with `HH_POSTGRES_TESTS=1` (plus `DOTNET_ROLL_FORWARD=Major`
+CLAUDE.md:65:on a .NET-10-only machine). A change to the scan, register
+CLAUDE.md:66:or inventory write paths, or to `WalkUpRowLocks`/`WalkUpOrderNumbers`, is only
+CLAUDE.md:67:checked once that job has run.
+CLAUDE.md:68:
+CLAUDE.md:69:Two-station races there are staged with `Interleave.RunAsync`. It holds station
+CLAUDE.md:70:A just before it writes the stock back, runs station B until B finishes or
+CLAUDE.md:71:queues on a lock, and then releases A. `HarnessControlTests` proves the harness
+CLAUDE.md:72:really overlaps transactions: through it, an unlocked read-modify-write must
+CLAUDE.md:73:lose an update. If you add a race test, stage it the same way. Two operations
+CLAUDE.md:74:run one after the other prove nothing about locking.
+CLAUDE.md:75:
+CLAUDE.md:76:`docker compose up --build` (Compose v2.24+, for the `!override` tag in
+CLAUDE.md:77:`docker-compose.override.yml`) is exercised by CI's `compose` job. It probes
+CLAUDE.md:78:the API, the web proxy, a real login, and container health, then runs the
+CLAUDE.md:79:Playwright specs in `.e2e/` (their own `package.json`) in Chromium against that
+CLAUDE.md:80:stack: `imports-reports.spec.ts` (uploads plants, inventory and orders, sells
+CLAUDE.md:81:some, and reads the numbers back from the reports in America/Chicago),
+CLAUDE.md:82:`route-crawl.spec.ts` (opens every route in `web/src/App.tsx` and fails if a
+CLAUDE.md:83:route is added without a crawl entry), then `sale-day.spec.ts`. The specs log in
+CLAUDE.md:84:7 times (imports 1, crawl 1, sale-day 5); with the job's bootstrap-login and
+CLAUDE.md:85:flag-off steps that is 9 before the api is recreated, against a login limiter of
+CLAUDE.md:86:10/min per IP, so the job has room for one more login at most.
+CLAUDE.md:87:`docs/improve/2026-08-29-sweep-report.md` describes the browser E2E harness
+CLAUDE.md:88:(Postgres in Docker + `dotnet run` + `vite preview` + Playwright); run it before
+CLAUDE.md:89:a sale-day release.
+CLAUDE.md:90:
+CLAUDE.md:91:## Architecture Rules
+CLAUDE.md:92:
+CLAUDE.md:93:### Response Envelope
+CLAUDE.md:94:ALL endpoints return `ApiResponse<T>`: `{ success, data, errors }`. Use `ApiResponse<T>.Ok(result)` for success, `ApiResponse<T>.Fail(message)` for errors. Return `Ok(...)` (HTTP 200) for all successful operations including creates.
+CLAUDE.md:95:
+CLAUDE.md:96:### Controller Pattern
+CLAUDE.md:97:Controllers are thin -- call service, return envelope. No business logic in controllers.
+CLAUDE.md:98:
+CLAUDE.md:99:### Admin PIN Authorization
+CLAUDE.md:100:Use `[RequiresAdminPin]` attribute on controller actions. `AdminPinActionFilter` validates `X-Admin-Pin` and `X-Admin-Reason` headers. Access validated reason via `HttpContext.Items["AdminReason"]`.
+CLAUDE.md:101:
+CLAUDE.md:102:### Soft Delete
+CLAUDE.md:103:All entities extend `BaseEntity` (`Id`, `CreatedAt`, `UpdatedAt`, `DeletedAt`). EF global query filters exclude deleted records. Use `.IgnoreQueryFilters()` when `includeDeleted=true`.
+CLAUDE.md:104:
+CLAUDE.md:105:### Service Layer
+CLAUDE.md:106:All business logic in `Infrastructure/Services/`. Interfaces in `Core/Interfaces/`. Registered via DI in `Program.cs`.
+CLAUDE.md:107:
+CLAUDE.md:108:### EF Configuration
+CLAUDE.md:109:One `IEntityTypeConfiguration<T>` per entity in `Infrastructure/Data/Configurations/`. Applied via `ApplyConfigurationsFromAssembly`.
+CLAUDE.md:110:
+CLAUDE.md:111:### Concurrency
+CLAUDE.md:112:Use `BeginTransactionAsync()` + raw SQL `SELECT ... FOR UPDATE` for row-level locking on concurrent operations (scan fulfillment).
+CLAUDE.md:113:
+CLAUDE.md:114:Every stock write path takes its row locks in one canonical order, defined (with
+CLAUDE.md:115:the reasons) on `WalkUpRowLocks`: ScanSessions, then per plant in ascending
+CLAUDE.md:116:`PlantCatalogId` PlantCatalogs -> Inventories -> that plant's OrderLines, then
+CLAUDE.md:117:Orders, then FulfillmentEvents. Take the plant lock first even when the plant
+CLAUDE.md:118:row is not written: inserting an event, adjustment or line takes `FOR KEY SHARE`
+CLAUDE.md:119:on it for the FK check. Use the helpers (`AcquireAsync`, `LockPlantAsync`,
+CLAUDE.md:120:`LockOrderLinesAsync`, `LockOrdersAsync`) rather than hand-written `FOR UPDATE`,
+CLAUDE.md:121:and sort in C#, not SQL. `LockOrderRaceTests` stages each formerly inverted pair;
+CLAUDE.md:122:a new write path needs a test there.
+CLAUDE.md:123:
+CLAUDE.md:124:### Walk-Up Inventory Protection
+CLAUDE.md:125:`IInventoryProtectionService` calculates:
+CLAUDE.md:126:`AvailableForWalkup = OnHandQty - SUM(unfulfilled qty across ALL non-cancelled orders)`.
+CLAUDE.md:127:Both `/api/walkup/` and `/api/orders/` routes must enforce this for walk-up orders.
+CLAUDE.md:128:
+CLAUDE.md:129:Deduct **every** outstanding commitment, preorder and walk-up alike -- not just
+CLAUDE.md:130:preorders. A walk-up line does not decrement `OnHandQty` until fulfillment, so
+CLAUDE.md:131:counting only preorders made walk-up demand invisible to its own availability
+CLAUDE.md:132:check and the same unit could be sold repeatedly (confirmed against Postgres:
+CLAUDE.md:133:three sequential adds against one unit on hand all succeeded).
+CLAUDE.md:134:
+CLAUDE.md:135:Deduct only the *unfulfilled* remainder. Fulfilled quantities already came out of
+CLAUDE.md:136:`OnHandQty`, and subtracting them again would double-count. This is what lets one
+CLAUDE.md:137:formula serve both flows: the walk-up register decrements inventory at scan time
+CLAUDE.md:138:and writes `QtyOrdered == QtyFulfilled`, so its sales contribute nothing to the
+CLAUDE.md:139:deduction.
+ M project/specs/logs/03.run.log
+ M project/specs/logs/runner.log
+
+exec
+/usr/bin/zsh -lc 'bash project/specs/dotnet-test.sh api/tests/HamptonHawksPlantSales.Tests/WalkUp/RegisterAdjustVoidClosedTests.cs' in /home/caleb/Projects/Hampton_Hawk_Plant_Sales-wt-1214

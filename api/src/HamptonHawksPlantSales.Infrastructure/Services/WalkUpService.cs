@@ -184,11 +184,25 @@ public class WalkUpService : IWalkUpService
             // Moving a line touches two plants: lock both, in canonical order.
             await WalkUpRowLocks.AcquireAsync(_db, new[] { line.PlantCatalogId, request.PlantCatalogId }, orderId);
 
+            // The line was read before the locks: reload it so the added-demand maths
+            // below uses the committed quantity, not a stale one.
+            await _db.Entry(line).ReloadAsync();
+            if (line.DeletedAt != null)
+                throw new KeyNotFoundException("Order line not found.");
+
             if (!isOverride)
             {
-                var (allowed, available, errorMessage) = await _protection.ValidateWalkupLineAsync(request.PlantCatalogId, request.QtyOrdered, orderId);
-                if (!allowed)
-                    throw new ValidationException(errorMessage!);
+                // Only new demand needs checking: on the same plant the line's existing
+                // quantity is already counted in commitments (do not exclude the order,
+                // or its other lines vanish from the sum); a moved line is all new demand.
+                var plantChanged = request.PlantCatalogId != line.PlantCatalogId;
+                var addedDemand = plantChanged ? request.QtyOrdered : request.QtyOrdered - line.QtyOrdered;
+                if (addedDemand > 0)
+                {
+                    var (allowed, _, errorMessage) = await _protection.ValidateWalkupLineAsync(request.PlantCatalogId, addedDemand);
+                    if (!allowed)
+                        throw new ValidationException(errorMessage!);
+                }
             }
 
             if (request.QtyOrdered < line.QtyFulfilled)
@@ -235,20 +249,10 @@ public class WalkUpService : IWalkUpService
 
     private bool TryAdminOverride(string? pin, string? reason)
     {
-        if (string.IsNullOrWhiteSpace(pin))
-            return false;
-
         var expectedPin = Environment.GetEnvironmentVariable("APP_ADMIN_PIN")
             ?? _configuration["AdminPin"]
             ?? string.Empty;
-
-        if (pin != expectedPin)
-            throw new ValidationException("Invalid admin PIN.");
-
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new ValidationException("Admin reason is required for override.");
-
-        return true;
+        return AdminPinGuard.TryOverride(pin, reason, expectedPin);
     }
 
     private static string GeneratePickupCode()

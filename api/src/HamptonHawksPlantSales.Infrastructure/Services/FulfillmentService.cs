@@ -141,7 +141,9 @@ public class FulfillmentService : IFulfillmentService
         // 4. Find OrderLine for orderId + PlantCatalogId — AsNoTracking for the same reason.
         var orderLineCheck = await _db.OrderLines
             .AsNoTracking()
-            .FirstOrDefaultAsync(l => l.OrderId == orderId && l.PlantCatalogId == plant.Id && l.DeletedAt == null);
+            .Where(l => l.OrderId == orderId && l.PlantCatalogId == plant.Id && l.DeletedAt == null)
+            .OrderBy(l => l.QtyFulfilled >= l.QtyOrdered ? 1 : 0).ThenBy(l => l.CreatedAt).ThenBy(l => l.Id)
+            .FirstOrDefaultAsync();
 
         if (orderLineCheck == null)
         {
@@ -182,7 +184,9 @@ public class FulfillmentService : IFulfillmentService
                 .FirstOrDefaultAsync(i => i.PlantCatalogId == plant.Id && i.DeletedAt == null);
 
             var lockedOrderLine = await _db.OrderLines
-                .FirstOrDefaultAsync(l => l.OrderId == orderId && l.PlantCatalogId == plant.Id && l.DeletedAt == null);
+                .Where(l => l.OrderId == orderId && l.PlantCatalogId == plant.Id && l.DeletedAt == null)
+                .OrderBy(l => l.QtyFulfilled >= l.QtyOrdered ? 1 : 0).ThenBy(l => l.CreatedAt).ThenBy(l => l.Id)
+                .FirstOrDefaultAsync();
 
             if (lockedInventory == null || lockedOrderLine == null)
             {
@@ -507,7 +511,9 @@ public class FulfillmentService : IFulfillmentService
                 .FirstOrDefaultAsync(i => i.PlantCatalogId == lastAccepted.PlantCatalogId);
 
             var orderLine = await _db.OrderLines
-                .FirstOrDefaultAsync(l => l.OrderId == orderId && l.PlantCatalogId == lastAccepted.PlantCatalogId && l.DeletedAt == null);
+                .Where(l => l.OrderId == orderId && l.PlantCatalogId == lastAccepted.PlantCatalogId && l.DeletedAt == null && l.QtyFulfilled > 0)
+                .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
+                .FirstOrDefaultAsync();
 
             var eventToUndo = await _db.FulfillmentEvents
                 .FirstOrDefaultAsync(e => e.Id == lastAccepted.Id);
@@ -600,6 +606,9 @@ public class FulfillmentService : IFulfillmentService
         var order = await _db.Orders
             .FirstOrDefaultAsync(o => o.Id == orderId && o.DeletedAt == null)
             ?? throw new KeyNotFoundException("Order not found.");
+
+        if (order.IsWalkUp && order.Status == OrderStatus.Draft)
+            throw new ValidationException("Register drafts are closed or cancelled from the register (Close Sale / Cancel Sale), not here.");
 
         order.Status = OrderStatus.Complete;
         await _db.SaveChangesAsync();

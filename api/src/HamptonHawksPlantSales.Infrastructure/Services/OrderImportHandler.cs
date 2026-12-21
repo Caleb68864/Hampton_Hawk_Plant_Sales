@@ -259,7 +259,7 @@ public class OrderImportHandler
                     continue;
                 }
 
-                if (!int.TryParse(qtyStr, out var qty) || qty < 1)
+                if (!int.TryParse(qtyStr, out var qty) || qty < 1 || qty > HamptonHawksPlantSales.Core.Validators.LineQuantity.Max)
                 {
                     issues.Add(new ImportIssue
                     {
@@ -267,7 +267,7 @@ public class OrderImportHandler
                         RowNumber = rowNumber,
                         IssueType = "InvalidQuantity",
                         Sku = sku,
-                        Message = $"QtyOrdered '{qtyStr}' is not a positive whole number.",
+                        Message = $"QtyOrdered '{qtyStr}' must be a whole number from 1 to {HamptonHawksPlantSales.Core.Validators.LineQuantity.Max}.",
                         RawData = rawData
                     });
                     skipped++;
