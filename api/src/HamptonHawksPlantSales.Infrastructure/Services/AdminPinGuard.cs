@@ -6,38 +6,34 @@ namespace HamptonHawksPlantSales.Infrastructure.Services;
 
 public static class AdminPinGuard
 {
-    private static readonly object FailureLock = new();
-    private static int _failedAttempts;
-    private static DateTime? _windowStartedAt;
+    private static readonly AsyncLocal<string?> CurrentClientKey = new();
 
-    public static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+    /// <summary>
+    /// The calling client's address, set per request by middleware (after forwarded
+    /// headers are applied, so it is the trusted-proxy-resolved address). Outside a
+    /// request (tests, jobs) every caller shares the "unknown" bucket.
+    /// </summary>
+    public static string? ClientKey
+    {
+        get => CurrentClientKey.Value;
+        set => CurrentClientKey.Value = value;
+    }
 
     public static bool TryOverride(string? pin, string? reason, string expectedPin)
     {
         if (string.IsNullOrWhiteSpace(pin))
             return false;
 
-        lock (FailureLock)
-        {
-            var now = UtcNow();
-            if (_windowStartedAt.HasValue && now - _windowStartedAt.Value >= TimeSpan.FromMinutes(1))
-            {
-                _windowStartedAt = null;
-                _failedAttempts = 0;
-            }
+        var key = ClientKey ?? "unknown";
+        if (!AdminPinFailures.TryReserve(key))
+            throw new ValidationException("Too many admin PIN attempts. Try again in a minute.");
 
-            if (_failedAttempts >= 30)
-                throw new ValidationException("Too many admin PIN attempts. Try again in a minute.");
+        if (string.IsNullOrEmpty(expectedPin) || !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(pin),
+                Encoding.UTF8.GetBytes(expectedPin)))
+            throw new ValidationException("Invalid admin PIN.");
 
-            if (string.IsNullOrEmpty(expectedPin) || !CryptographicOperations.FixedTimeEquals(
-                    Encoding.UTF8.GetBytes(pin),
-                    Encoding.UTF8.GetBytes(expectedPin)))
-            {
-                _windowStartedAt ??= now;
-                _failedAttempts++;
-                throw new ValidationException("Invalid admin PIN.");
-            }
-        }
+        AdminPinFailures.Refund(key);
 
         if (string.IsNullOrWhiteSpace(reason))
             throw new ValidationException("Admin reason is required for override.");
@@ -47,11 +43,7 @@ public static class AdminPinGuard
 
     public static void ResetForTests()
     {
-        lock (FailureLock)
-        {
-            _failedAttempts = 0;
-            _windowStartedAt = null;
-            UtcNow = () => DateTime.UtcNow;
-        }
+        AdminPinFailures.ResetForTests();
+        ClientKey = null;
     }
 }

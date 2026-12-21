@@ -203,4 +203,21 @@ public class ControllerAuthorizationTests
         Assert.Single(limit);
         Assert.Equal(10L * 1024 * 1024, ImportController.MaxUploadBytes);
     }
+
+    [Theory]
+    [InlineData("Create")]
+    [InlineData("Update")]
+    [InlineData("Delete")]
+    public void PlantWrites_AreAdminOnly(string action)
+    {
+        var attr = typeof(PlantsController).GetMethod(action)!.GetCustomAttribute<AuthorizeAttribute>();
+        Assert.Equal("AdminOnly", attr?.Policy);
+    }
+
+    [Fact]
+    public void OrderDelete_IsAdminOnly()
+    {
+        var attr = typeof(OrdersController).GetMethod("Delete")!.GetCustomAttribute<AuthorizeAttribute>();
+        Assert.Equal("AdminOnly", attr?.Policy);
+    }
 }
