@@ -57,6 +57,8 @@ Paths are under `api/src/HamptonHawksPlantSales.{Api,Infrastructure}/`.
 11. **LOW - password reset does not end existing sessions.** `CookiePrincipalValidator.cs:27-45`, `UserService.cs:120-130`. Fix: security-stamp claim.
 12. **FIXED 2026-12-21 (PR #92) - LOW - order import skips the 1-10,000 quantity cap.** `OrderImportHandler.cs:262` (sum can overflow in `InventoryProtectionService.cs:135`). Fix: `LineQuantity.Max`, record an InvalidQuantity issue.
 
+Review follow-ups (2026-12-21, not fixed): (a) the override-header lockout is process-wide, so any signed-in user can block everyone's PIN overrides for a minute by sending 30 bad PINs, and it is separate from the per-IP filter counter; (b) `AdminPinGuard` window uses wall-clock `DateTime.UtcNow` (use Stopwatch); (c) pickup Undo picks a line by heuristic because events carry no OrderLineId (manual fulfil / session scan can pick a different line).
+
 Also noted: `ExceptionHandlerMiddleware.cs:59` returns raw EF `InvalidOperationException` text as 400; `ImportService.cs:307-314` has no size limit on PDF stream decompression (admin-only).
 
 ### Found by the 2026-11-21 audit, not yet fixed

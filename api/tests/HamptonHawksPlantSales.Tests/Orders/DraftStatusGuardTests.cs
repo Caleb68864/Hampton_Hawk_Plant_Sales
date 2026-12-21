@@ -138,4 +138,29 @@ public class DraftStatusGuardTests
 
         (await db.Orders.SingleAsync()).Status.Should().Be(OrderStatus.Cancelled);
     }
+
+    [Fact]
+    public async Task Test_ClearingIsWalkUpOnADraftIsRefused()
+    {
+        using var db = MockDbContextFactory.Create();
+        var (customer, order) = await SeedOrderAsync(db, OrderStatus.Draft, isWalkUp: true);
+        var service = CreateOrderService(db);
+
+        var act = () => service.UpdateAsync(order.Id, new UpdateOrderRequest { CustomerId = customer.Id, Status = OrderStatus.Draft, IsWalkUp = false });
+
+        await act.Should().ThrowAsync<ValidationException>();
+        (await db.Orders.SingleAsync()).IsWalkUp.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Test_BulkComplete_SkipsRegisterDraft()
+    {
+        using var db = MockDbContextFactory.Create();
+        var (_, order) = await SeedOrderAsync(db, OrderStatus.Draft, isWalkUp: true);
+        var service = CreateOrderService(db);
+
+        await service.BulkCompleteAsync(new BulkCompleteOrdersRequest { OrderIds = new List<Guid> { order.Id } }, "test");
+
+        (await db.Orders.SingleAsync()).Status.Should().Be(OrderStatus.Draft);
+    }
 }

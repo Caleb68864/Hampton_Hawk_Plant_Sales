@@ -223,6 +223,10 @@ public class OrderService : IOrderService
         if (order.IsWalkUp && order.Status == OrderStatus.Draft && request.Status != order.Status)
             throw new ValidationException("Register drafts are closed or cancelled from the register (Close Sale / Cancel Sale), not here.");
 
+        // Clearing IsWalkUp on a draft would hide it from every register-only guard.
+        if (order.IsWalkUp && order.Status == OrderStatus.Draft && !request.IsWalkUp)
+            throw new ValidationException("A register draft cannot be converted to a regular order; close or cancel it from the register.");
+
         order.CustomerId = request.CustomerId;
         order.SellerId = request.SellerId;
         order.Status = request.Status;
@@ -631,6 +635,17 @@ public class OrderService : IOrderService
                         OrderId = orderId,
                         Outcome = "Skipped",
                         Reason = "Order not found"
+                    });
+                    continue;
+                }
+
+                if (order.IsWalkUp && order.Status == OrderStatus.Draft)
+                {
+                    outcomes.Add(new BulkOrderOutcome
+                    {
+                        OrderId = orderId,
+                        Outcome = "Skipped",
+                        Reason = "Register drafts are closed or cancelled from the register (Close Sale / Cancel Sale), not here."
                     });
                     continue;
                 }

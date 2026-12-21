@@ -184,6 +184,12 @@ public class WalkUpService : IWalkUpService
             // Moving a line touches two plants: lock both, in canonical order.
             await WalkUpRowLocks.AcquireAsync(_db, new[] { line.PlantCatalogId, request.PlantCatalogId }, orderId);
 
+            // The line was read before the locks: reload it so the added-demand maths
+            // below uses the committed quantity, not a stale one.
+            await _db.Entry(line).ReloadAsync();
+            if (line.DeletedAt != null)
+                throw new KeyNotFoundException("Order line not found.");
+
             if (!isOverride)
             {
                 // Only new demand needs checking: on the same plant the line's existing
