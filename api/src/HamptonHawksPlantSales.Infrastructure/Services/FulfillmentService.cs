@@ -444,8 +444,19 @@ public class FulfillmentService : IFulfillmentService
         }
     }
 
-    public async Task<ScanResponse> UndoLastScanAsync(Guid orderId, string reason, string operatorName)
+    public async Task<ScanResponse> UndoLastScanAsync(Guid orderId, string reason, string operatorName, string? requestId = null)
     {
+        // A resent undo (timeout, double tap) carries the id of the one already applied:
+        // answer it from the recorded event instead of reversing a second scan.
+        requestId = string.IsNullOrWhiteSpace(requestId) ? null : requestId.Trim();
+        if (requestId != null)
+        {
+            var prior = await _db.FulfillmentEvents.AsNoTracking()
+                .FirstOrDefaultAsync(e => e.OrderId == orderId && e.IdempotencyKey == requestId
+                                          && e.Source == FulfillmentEventSource.Undo && e.DeletedAt == null);
+            if (prior != null) return await BuildUndoReplayAsync(orderId, prior);
+        }
+
         // Find most recent Accepted event for this order — AsNoTracking to avoid stale cache
         var lastAccepted = await _db.FulfillmentEvents
             .AsNoTracking()
@@ -519,6 +530,7 @@ public class FulfillmentService : IFulfillmentService
                 OrderId = orderId,
                 PlantCatalogId = lastAccepted.PlantCatalogId,
                 OrderLineId = orderLine.Id,
+                IdempotencyKey = requestId,
                 Barcode = lastAccepted.Barcode,
                 Result = FulfillmentResult.Undone,
                 Quantity = reversed,
@@ -671,6 +683,29 @@ public class FulfillmentService : IFulfillmentService
 
         if (order.Status != OrderStatus.Open && order.Status != OrderStatus.InProgress)
             throw new ValidationException($"Order is {order.Status} and cannot be fulfilled.");
+    }
+
+    private async Task<ScanResponse> BuildUndoReplayAsync(Guid orderId, FulfillmentEvent prior)
+    {
+        var line = prior.OrderLineId.HasValue
+            ? await _db.OrderLines.AsNoTracking().FirstOrDefaultAsync(l => l.Id == prior.OrderLineId.Value)
+            : null;
+        var plant = prior.PlantCatalogId.HasValue
+            ? await _db.PlantCatalogs.AsNoTracking().FirstOrDefaultAsync(p => p.Id == prior.PlantCatalogId.Value)
+            : null;
+        return new ScanResponse
+        {
+            Result = FulfillmentResult.Accepted,
+            OrderId = orderId,
+            Plant = plant != null ? new ScanPlantInfo { Sku = plant.Sku, Name = plant.Name } : null,
+            Line = line == null ? null : new ScanLineInfo
+            {
+                QtyOrdered = line.QtyOrdered,
+                QtyFulfilled = line.QtyFulfilled,
+                QtyRemaining = line.QtyOrdered - line.QtyFulfilled
+            },
+            OrderRemainingItems = await GetOrderRemainingItems(orderId)
+        };
     }
 
     private async Task<FulfillmentEvent> CreateEvent(FulfillmentEventSource source, Guid orderId, Guid? plantCatalogId, string barcode,

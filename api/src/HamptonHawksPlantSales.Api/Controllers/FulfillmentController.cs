@@ -70,7 +70,7 @@ public class FulfillmentController : ControllerBase
     {
         var reason = Request.Headers["X-Admin-Reason"].FirstOrDefault() ?? "Undo last accepted scan";
         var operatorName = Request.Headers["X-Operator"].FirstOrDefault() ?? "Pickup Operator";
-        var result = await _fulfillmentService.UndoLastScanAsync(id, reason, operatorName);
+        var result = await _fulfillmentService.UndoLastScanAsync(id, reason, operatorName, Request.Headers["X-Request-Id"].FirstOrDefault());
         if (result.Result == FulfillmentResult.SaleClosedBlocked)
             return BadRequest(ApiResponse<ScanResponse>.Fail("Sale is closed."));
         return Ok(ApiResponse<ScanResponse>.Ok(result));

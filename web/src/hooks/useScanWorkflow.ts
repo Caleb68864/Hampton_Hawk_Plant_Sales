@@ -267,13 +267,21 @@ export function useScanWorkflow(
     [mode, id, nextFetchSeq],
   );
 
+  // One id per undo attempt, kept until the server answers, so a resend after a timeout
+  // is recognised as the same undo and cannot reverse a second scan.
+  const undoAttemptRef = useRef<{ orderId: string; requestId: string } | null>(null);
+
   const undoLastScan = useCallback(async (reason?: string, operator = 'Pickup Operator') => {
     if (mode !== 'order' || !id) return null;
     setState((s) => ({ ...s, isScanning: true, networkError: null }));
+    const attempt = undoAttemptRef.current;
+    const requestId = attempt?.orderId === id ? attempt.requestId : crypto.randomUUID();
+    undoAttemptRef.current = { orderId: id, requestId };
     try {
       const result = reason
-        ? await fulfillmentApi.undoLastScanWithReason(id, reason, operator)
-        : await fulfillmentApi.undoLastScan(id);
+        ? await fulfillmentApi.undoLastScanWithReason(id, reason, operator, requestId)
+        : await fulfillmentApi.undoLastScan(id, requestId);
+      undoAttemptRef.current = null;
       const { plantName } = getScanDisplayFields(result);
       const entry: ScanHistoryEntry = {
         barcode: 'UNDO',

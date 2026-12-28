@@ -76,7 +76,10 @@ public sealed class PostgresFixture : IAsyncLifetime
             await cmd.ExecuteNonQueryAsync();
         }
 
-        return new PgTestDb(ConnectionStringFor(name));
+        // No pooling for a per-test database: each pool would keep idle connections to a
+        // database that is never used again, and with enough tests the server hit
+        // max_connections ("53300: too many clients already") and failed an unrelated test.
+        return new PgTestDb(new NpgsqlConnectionStringBuilder(ConnectionStringFor(name)) { Pooling = false }.ConnectionString);
     }
 
     private string ConnectionStringFor(string database)

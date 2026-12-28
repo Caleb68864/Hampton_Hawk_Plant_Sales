@@ -6,6 +6,7 @@ import type { ScanSessionResponse, ScanSessionScanResponse } from '../../types/s
 
 const mockGetById = vi.fn();
 const mockScan = vi.fn();
+const mockUndo = vi.fn();
 const mockSessionGet = vi.fn();
 const mockSessionScan = vi.fn();
 
@@ -13,7 +14,10 @@ vi.mock('@/api/orders.js', () => ({
   ordersApi: { getById: (...args: unknown[]) => mockGetById(...args) },
 }));
 vi.mock('@/api/fulfillment.js', () => ({
-  fulfillmentApi: { scan: (...args: unknown[]) => mockScan(...args) },
+  fulfillmentApi: {
+    scan: (...args: unknown[]) => mockScan(...args),
+    undoLastScan: (...args: unknown[]) => mockUndo(...args),
+  },
 }));
 vi.mock('@/api/scanSessions.js', () => ({
   scanSessionsApi: {
@@ -83,6 +87,7 @@ describe('useScanWorkflow stale-response ordering', () => {
   beforeEach(() => {
     mockGetById.mockReset();
     mockScan.mockReset();
+    mockUndo.mockReset();
     mockSessionGet.mockReset();
     mockSessionScan.mockReset();
     vi.useFakeTimers();
@@ -205,6 +210,33 @@ describe('useScanWorkflow stale-response ordering', () => {
     });
 
     const ids = mockSessionScan.mock.calls.map((c) => (c[1] as { scanId?: string }).scanId);
+    expect(ids[0]).toEqual(expect.any(String));
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it('reuses the undo request id when a failed undo is resent, and not after a success', async () => {
+    let n = 0;
+    vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID: () => `uuid-${++n}` });
+    mockGetById.mockResolvedValue(makeOrder(2));
+    const { result } = renderHook(() => useScanWorkflow({ mode: 'order', id: 'o-1' }));
+    await act(async () => {});
+
+    mockUndo.mockRejectedValueOnce(new Error('timeout'));
+    await act(async () => {
+      await result.current.undoLastScan();
+    });
+    const ok = { result: 'Accepted', orderId: 'o-1', orderRemainingItems: 1 } as ScanResponse;
+    mockUndo.mockResolvedValueOnce(ok);
+    await act(async () => {
+      await result.current.undoLastScan();
+    });
+    mockUndo.mockResolvedValueOnce(ok);
+    await act(async () => {
+      await result.current.undoLastScan();
+    });
+
+    const ids = mockUndo.mock.calls.map((c) => c[1] as string);
     expect(ids[0]).toEqual(expect.any(String));
     expect(ids[1]).toBe(ids[0]);
     expect(ids[2]).not.toBe(ids[0]);

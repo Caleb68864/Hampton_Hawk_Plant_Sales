@@ -12,6 +12,9 @@ namespace HamptonHawksPlantSales.Api.Configuration;
 /// </summary>
 public static class CookiePrincipalValidator
 {
+    /// <summary>Claim carrying <see cref="IUserService.GetSessionStampAsync"/> from login.</summary>
+    public const string SessionStampClaim = "hh:session-stamp";
+
     public static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
         var idString = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -25,6 +28,17 @@ public static class CookiePrincipalValidator
         var user = await users.GetByIdAsync(userId);
 
         if (user is null || !user.IsActive)
+        {
+            await RejectAsync(context);
+            return;
+        }
+
+        // A password reset must end sessions signed in with the old password. Cookies
+        // issued before this claim existed carry none and stay valid until they expire
+        // (12 h at most); every new login carries it.
+        var cookieStamp = context.Principal!.FindFirstValue(SessionStampClaim);
+        if (cookieStamp is not null
+            && !string.Equals(cookieStamp, await users.GetSessionStampAsync(userId), StringComparison.Ordinal))
         {
             await RejectAsync(context);
             return;

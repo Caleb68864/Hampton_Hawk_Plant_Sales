@@ -40,6 +40,10 @@ public class AuthController : ControllerBase
         };
         claims.AddRange(roleStrings.Select(r => new Claim(ClaimTypes.Role, r)));
 
+        var stamp = await _userService.GetSessionStampAsync(user.Id);
+        if (stamp is not null)
+            claims.Add(new Claim(CookiePrincipalValidator.SessionStampClaim, stamp));
+
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         var principal = new ClaimsPrincipal(identity);
 

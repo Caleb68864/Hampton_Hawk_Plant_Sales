@@ -147,7 +147,7 @@ describe('PickupScanPage undo last scan', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo scan' }));
 
     await waitFor(() =>
-      expect(mockUndoWithReason).toHaveBeenCalledWith('o-1', 'Scanned the wrong pot', 'Station Operator'),
+      expect(mockUndoWithReason).toHaveBeenCalledWith('o-1', 'Scanned the wrong pot', 'Station Operator', expect.any(String)),
     );
     expect(promptSpy).not.toHaveBeenCalled();
     expect(await screen.findByText('RECOVERY:UNDO')).toBeInTheDocument();
