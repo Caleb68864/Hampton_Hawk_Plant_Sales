@@ -153,4 +153,41 @@ public class PickupDuplicatePlantLineTests
         await Svc(db).ScanAsync(s.Order, "BC-DUP");
         (await db.FulfillmentEvents.SingleAsync(e => e.Result == FulfillmentResult.Accepted)).OrderLineId.Should().Be(s.B);
     }
+
+    [Fact]
+    public async Task Test_10_a_request_id_already_used_by_a_scan_is_refused_not_a_500()
+    {
+        using var db = MockDbContextFactory.Create();
+        var s = await SeedAsync(db, (1, 0), (1, 0), onHand: 5);
+        var svc = Svc(db);
+        await svc.ScanAsync(s.Order, "BC-DUP", 1, "shared-id");
+
+        var act = () => svc.UndoLastScanAsync(s.Order, "test", "tester", "shared-id");
+
+        await act.Should().ThrowAsync<FluentValidation.ValidationException>().WithMessage("*request id*");
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Test_09_a_resent_undo_with_the_same_request_id_reverses_only_once()
+    {
+        using var db = MockDbContextFactory.Create();
+        var s = await SeedAsync(db, (1, 0), (1, 0), onHand: 5);
+        var svc = Svc(db);
+        await svc.ScanAsync(s.Order, "BC-DUP");   // A
+        await svc.ScanAsync(s.Order, "BC-DUP");   // B
+
+        var first = await svc.UndoLastScanAsync(s.Order, "test", "tester", "undo-1");
+        var resend = await svc.UndoLastScanAsync(s.Order, "test", "tester", "undo-1");
+
+        first.Result.Should().Be(FulfillmentResult.Accepted);
+        resend.Result.Should().Be(FulfillmentResult.Accepted);
+        (await db.OrderLines.FindAsync(s.B))!.QtyFulfilled.Should().Be(0);
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(1, "the resend must not reverse the earlier scan too");
+        (await db.Inventories.SingleAsync()).OnHandQty.Should().Be(4);
+
+        // A new request id is a new undo.
+        await svc.UndoLastScanAsync(s.Order, "test", "tester", "undo-2");
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(0);
+    }
 }

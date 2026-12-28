@@ -13,16 +13,19 @@ export const fulfillmentApi = {
     return post<ScanResponse>(`/orders/${orderId}/scan`, { ...data, quantity });
   },
 
-  undoLastScan: (orderId: string) =>
-    post<ScanResponse>(`/orders/${orderId}/undo-last-scan`),
+  undoLastScan: (orderId: string, requestId?: string) =>
+    requestId
+      ? postWithHeaders<ScanResponse>(`/orders/${orderId}/undo-last-scan`, {}, { 'X-Request-Id': requestId })
+      : post<ScanResponse>(`/orders/${orderId}/undo-last-scan`),
 
   manualFulfill: (orderId: string, data: ManualFulfillRequest) =>
     post<ScanResponse>(`/orders/${orderId}/manual-fulfill`, data),
 
-  undoLastScanWithReason: (orderId: string, reason: string, operator: string) =>
+  undoLastScanWithReason: (orderId: string, reason: string, operator: string, requestId?: string) =>
     postWithHeaders<ScanResponse>(`/orders/${orderId}/undo-last-scan`, {}, {
       'X-Admin-Reason': reason,
       'X-Operator': operator,
+      ...(requestId ? { 'X-Request-Id': requestId } : {}),
     }),
 
   forceComplete: (orderId: string, adminPin: string, reason: string, operator: string) =>

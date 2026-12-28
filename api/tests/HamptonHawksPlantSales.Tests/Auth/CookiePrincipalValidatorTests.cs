@@ -21,10 +21,15 @@ public class CookiePrincipalValidatorTests
         new(id, "vol", isActive, roles, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
 
     private static (CookieValidatePrincipalContext Context, Mock<IAuthenticationService> Auth) BuildContext(
-        Guid userId, UserResponse? current, params string[] cookieRoles)
+        Guid userId, UserResponse? current, params string[] cookieRoles) =>
+        BuildStampedContext(userId, current, cookieStamp: null, currentStamp: null, cookieRoles);
+
+    private static (CookieValidatePrincipalContext Context, Mock<IAuthenticationService> Auth) BuildStampedContext(
+        Guid userId, UserResponse? current, string? cookieStamp, string? currentStamp, params string[] cookieRoles)
     {
         var users = new Mock<IUserService>();
         users.Setup(u => u.GetByIdAsync(userId)).ReturnsAsync(current);
+        users.Setup(u => u.GetSessionStampAsync(userId)).ReturnsAsync(currentStamp);
 
         var auth = new Mock<IAuthenticationService>();
         auth.Setup(a => a.SignOutAsync(It.IsAny<HttpContext>(), It.IsAny<string?>(), It.IsAny<AuthenticationProperties?>()))
@@ -38,6 +43,7 @@ public class CookiePrincipalValidatorTests
 
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId.ToString()), new(ClaimTypes.Name, "vol") };
         claims.AddRange(cookieRoles.Select(r => new Claim(ClaimTypes.Role, r)));
+        if (cookieStamp is not null) claims.Add(new Claim(CookiePrincipalValidator.SessionStampClaim, cookieStamp));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
         var ticket = new AuthenticationTicket(principal, CookieAuthenticationDefaults.AuthenticationScheme);
         var scheme = new AuthenticationScheme(CookieAuthenticationDefaults.AuthenticationScheme, null, typeof(CookieAuthenticationHandler));
@@ -55,6 +61,42 @@ public class CookiePrincipalValidatorTests
 
         ctx.Principal.Should().NotBeNull();
         auth.Verify(a => a.SignOutAsync(It.IsAny<HttpContext>(), It.IsAny<string?>(), It.IsAny<AuthenticationProperties?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PasswordReset_ChangesTheStamp_AndRejectsTheOldSession()
+    {
+        var id = Guid.NewGuid();
+        var (ctx, auth) = BuildStampedContext(id, User(id, true, AppRole.Pickup), "old-stamp", "new-stamp", "Pickup");
+
+        await CookiePrincipalValidator.ValidateAsync(ctx);
+
+        ctx.Principal.Should().BeNull();
+        auth.Verify(a => a.SignOutAsync(It.IsAny<HttpContext>(), CookieAuthenticationDefaults.AuthenticationScheme, It.IsAny<AuthenticationProperties?>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task MatchingStamp_IsAccepted()
+    {
+        var id = Guid.NewGuid();
+        var (ctx, _) = BuildStampedContext(id, User(id, true, AppRole.Pickup), "same", "same", "Pickup");
+
+        await CookiePrincipalValidator.ValidateAsync(ctx);
+
+        ctx.Principal.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task CookieWithoutAStamp_IssuedBeforeTheClaimExisted_StaysValid_AndIsStampedAndRenewed()
+    {
+        var id = Guid.NewGuid();
+        var (ctx, _) = BuildStampedContext(id, User(id, true, AppRole.Pickup), cookieStamp: null, currentStamp: "anything", "Pickup");
+
+        await CookiePrincipalValidator.ValidateAsync(ctx);
+
+        ctx.Principal.Should().NotBeNull();
+        ctx.Principal!.FindFirstValue(CookiePrincipalValidator.SessionStampClaim).Should().Be("anything");
+        ctx.ShouldRenew.Should().BeTrue();
     }
 
     [Fact]

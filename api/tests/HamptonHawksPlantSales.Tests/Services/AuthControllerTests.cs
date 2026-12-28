@@ -73,6 +73,30 @@ public class AuthControllerTests
     }
 
     [Fact]
+    public async Task Login_PutsTheSessionStampInTheCookie()
+    {
+        var user = MakeUserResponse(roles: [AppRole.Admin]);
+        var mockService = new Mock<IUserService>();
+        mockService.Setup(s => s.ValidateCredentialsAsync("alice", "secret")).ReturnsAsync(user);
+        mockService.Setup(s => s.GetSessionStampAsync(user.Id)).ReturnsAsync("stamp-1");
+
+        var controller = MakeController(mockService.Object);
+        var signedIn = new List<ClaimsPrincipal>();
+        var auth = new Mock<IAuthenticationService>();
+        auth.Setup(a => a.SignInAsync(It.IsAny<HttpContext>(), It.IsAny<string>(), It.IsAny<ClaimsPrincipal>(), It.IsAny<AuthenticationProperties>()))
+            .Callback<HttpContext, string, ClaimsPrincipal, AuthenticationProperties>((_, _, p, _) => signedIn.Add(p))
+            .Returns(Task.CompletedTask);
+        var services = new Mock<IServiceProvider>();
+        services.Setup(s => s.GetService(typeof(IAuthenticationService))).Returns(auth.Object);
+        controller.ControllerContext.HttpContext.RequestServices = services.Object;
+
+        await controller.Login(new LoginRequest("alice", "secret"));
+
+        Assert.Single(signedIn);
+        Assert.Equal("stamp-1", signedIn[0].FindFirst(HamptonHawksPlantSales.Api.Configuration.CookiePrincipalValidator.SessionStampClaim)?.Value);
+    }
+
+    [Fact]
     public async Task Login_InvalidCredentials_ReturnsFailEnvelope()
     {
         var mockService = new Mock<IUserService>();

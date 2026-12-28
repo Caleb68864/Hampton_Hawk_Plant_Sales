@@ -7,6 +7,14 @@ public interface IUserService
 {
     Task<UserResponse> CreateAsync(CreateUserRequest request);
     Task<UserResponse?> GetByIdAsync(Guid id);
+
+    /// <summary>
+    /// A value that changes whenever the user's password does (a one-way digest of the
+    /// stored hash, never the hash). Put in the session cookie at login and compared on
+    /// every request, so a password reset ends the sessions signed in with the old
+    /// password. Null when the user does not exist.
+    /// </summary>
+    Task<string?> GetSessionStampAsync(Guid id);
     Task<UserResponse?> GetByUsernameAsync(string username);
     Task<IEnumerable<UserResponse>> GetAllAsync();
     Task<UserResponse> UpdateAsync(Guid id, UpdateUserRequest request);

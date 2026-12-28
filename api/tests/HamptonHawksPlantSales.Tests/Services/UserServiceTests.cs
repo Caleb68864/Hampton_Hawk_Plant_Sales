@@ -1,3 +1,4 @@
+using FluentAssertions;
 using HamptonHawksPlantSales.Core.DTOs;
 using HamptonHawksPlantSales.Core.Enums;
 using HamptonHawksPlantSales.Core.Interfaces;
@@ -123,5 +124,21 @@ public class UserServiceTests : IAsyncLifetime
         var hash = _hasher.Hash("mySecret");
 
         Assert.True(_hasher.Verify("mySecret", hash));
+    }
+
+    [Fact]
+    public async Task SessionStamp_IsStableUntilThePasswordChanges_AndNeverTheHash()
+    {
+        var user = await _sut.CreateAsync(new CreateUserRequest("stamper", "first-password", [AppRole.Pickup]));
+        var before = await _sut.GetSessionStampAsync(user.Id);
+        (await _sut.GetSessionStampAsync(user.Id)).Should().Be(before);
+        before.Should().NotBeNullOrEmpty();
+        var hash = (await _db.AppUsers.SingleAsync(u => u.Id == user.Id)).PasswordHash;
+        before.Should().NotContain(hash);
+
+        await _sut.ResetPasswordAsync(user.Id, "second-password");
+
+        (await _sut.GetSessionStampAsync(user.Id)).Should().NotBe(before);
+        (await _sut.GetSessionStampAsync(Guid.NewGuid())).Should().BeNull();
     }
 }

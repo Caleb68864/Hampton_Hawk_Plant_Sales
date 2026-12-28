@@ -52,6 +52,18 @@ public class UserService : IUserService
         return user is null ? null : ToResponse(user);
     }
 
+    public async Task<string?> GetSessionStampAsync(Guid id)
+    {
+        var hash = await _db.AppUsers.AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => u.PasswordHash)
+            .FirstOrDefaultAsync();
+        if (hash is null) return null;
+
+        var digest = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("hh-session-stamp:" + hash));
+        return Convert.ToHexString(digest, 0, 16);
+    }
+
     public async Task<UserResponse?> GetByUsernameAsync(string username)
     {
         var normalized = username.Trim().ToUpperInvariant();
