@@ -45,8 +45,9 @@ is escalated to the supervisor (you) for immediate action.
 - [ ] Drawer shows the expected workflows for each role:
   - `pickup-N` -> Pickup + Lookup.
   - `lookup-N` -> Lookup only.
+  - `register-N` -> Register (POS) only.
   - `admin-*` -> all of the above.
-- [ ] Mobile/ad hoc devices show the current operator’s account; sign out the
+- [ ] Mobile/ad hoc devices show the current operator's account; sign out the
       previous operator before a handoff. Fixed stations retain their station login.
 
 ## Backend reachability drill

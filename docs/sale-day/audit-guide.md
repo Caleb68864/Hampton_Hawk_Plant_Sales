@@ -59,7 +59,7 @@ history panel shows the account username and server write path. Register scans,
 inventory adjustments, admin actions and import batches also record the signed-in
 account on new rows. Historical rows can have no account attribution.
 
-**Owner policy, 2026-11-22:** fixed stations use shared station accounts; mobile
+**Proposed policy (recovered from an unverified 2026-11-22 draft; the owner has not confirmed it):** fixed stations use shared station accounts; mobile
 phones and ad hoc scanners use individual volunteer accounts. A phone dedicated
 to a fixed station uses that station's account. A station username identifies
 the station, not necessarily the person operating it. Use the shift assignment

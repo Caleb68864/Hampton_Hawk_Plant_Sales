@@ -71,9 +71,9 @@ backlog issue and treat it as a P0.
 ## Account creation
 
 Accounts are created by an Admin on the web app's Users page. Assign the
-minimum required role and set an initial password. **Owner policy, 2026-11-22:**
+minimum required role and set an initial password. **Proposed policy (recovered from an unverified 2026-11-22 draft; the owner has not confirmed it):**
 use a shared account per fixed station and an individual account per volunteer
-using a phone or ad hoc scanner.
+using a phone or ad hoc scanner. (The Users page quick-fill buttons "Mobile 1/Mobile 2" still create shared `Mobile1`/`Mobile2` accounts and use names like `Pickup1`; type an individual username by hand for ad hoc operators.)
 
 ### Account assignment and naming
 
