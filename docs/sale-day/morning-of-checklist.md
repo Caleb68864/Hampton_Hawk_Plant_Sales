@@ -39,12 +39,16 @@ is escalated to the supervisor (you) for immediate action.
 
 ## Volunteer logins
 
-- [ ] Each volunteer signs in once with their assigned account.
+- [ ] Each fixed station is signed in with its shared station account.
+- [ ] Each phone/ad hoc scanner operator signs in with their individual account
+      (a phone permanently dedicated to a fixed station uses the station account).
 - [ ] Drawer shows the expected workflows for each role:
   - `pickup-N` -> Pickup + Lookup.
   - `lookup-N` -> Lookup only.
+  - `register-N` -> Register (POS) only.
   - `admin-*` -> all of the above.
-- [ ] No volunteer is signed in on a phone that is not theirs.
+- [ ] Mobile/ad hoc devices show the current operator's account; sign out the
+      previous operator before a handoff. Fixed stations retain their station login.
 
 ## Backend reachability drill
 

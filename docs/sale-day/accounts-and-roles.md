@@ -70,26 +70,31 @@ backlog issue and treat it as a P0.
 
 ## Account creation
 
-Accounts are created in the user-management surface (web admin). The
-exact UI surface is owned by the auth plan; until the admin route is
-finalized, treat this as: "Admin signs into the web app at the laptop and
-opens the Users page, creates one account per volunteer, assigns the
-minimum required role, sets a temporary password."
+Accounts are created by an Admin on the web app's Users page. Assign the
+minimum required role and set an initial password. **Proposed policy (recovered from an unverified 2026-11-22 draft; the owner has not confirmed it):**
+use a shared account per fixed station and an individual account per volunteer
+using a phone or ad hoc scanner. (The Users page quick-fill buttons "Mobile 1/Mobile 2" still create shared `Mobile1`/`Mobile2` accounts and use names like `Pickup1`; type an individual username by hand for ad hoc operators.)
 
-### Naming convention (recommended)
+### Account assignment and naming
 
-Use station-based usernames so the audit log stays readable after sale day:
+| Working setup | Login identity | Example |
+|---------------|----------------|---------|
+| Fixed pickup, lookup or register station, including a phone dedicated to that station | Shared station account | `pickup-1`, `lookup-1`, `register-1` |
+| Personal/mobile phone or ad hoc scanning setup | Individual volunteer account | `volunteer-017` |
+| Supervisor | Individual supervisor account | `admin-caleb` |
 
-```
-pickup-1     pickup-2     pickup-3
-lookup-1     lookup-2
-admin-caleb
-```
+The distinction is how the device is being used, not whether it has a camera,
+keyboard scanner or phone form factor. A device kept at a fixed station keeps
+that station's login when volunteers rotate. On phones and ad hoc scanners,
+the login follows the volunteer; sign out and let the next person sign in when
+the operator changes. A replacement mobile device uses that volunteer's own
+account. There is no additional identity prompt on each scan.
 
-Avoid using volunteer real names as usernames -- a volunteer might rotate
-out mid-sale and a different person take their station, and the audit log
-should reflect "station 2 fulfilled this order at 11:42" not "Joe fulfilled
-this order at 11:42 (but Maria was at the station at the time)."
+Keep the mapping from individual usernames to volunteers with the supervisor;
+real names in usernames are optional. Audit history identifies the signed-in
+account: a shared station account identifies the station, while an individual
+account identifies the volunteer. For a shared station, use the shift assignment
+sheet to determine which person was operating it at a particular time.
 
 ### Minimum role
 
@@ -127,11 +132,16 @@ to `fallback-playbook.md` -> "backend returns 5xx".
 
 - [ ] Each pickup station has its own `pickup-N` account, role `Pickup`.
 - [ ] Each lookup station has its own `lookup-N` account, role `LookupPrint`.
-- [ ] At least one floating supervisor has `Admin`.
+- [ ] Each fixed register has its own station account, role `POS`.
+- [ ] Each volunteer using a phone or ad hoc scanner has an individual account
+      with the role needed for that task.
+- [ ] At least one floating supervisor has an individual account with `Admin`.
 - [ ] All temporary passwords are written down (paper, not digital) and held
       by the supervisor.
-- [ ] Every volunteer has logged in successfully at least once **before**
-      the sale starts.
+- [ ] Each station account and each mobile/ad hoc volunteer account has logged
+      in successfully at least once **before** the sale starts.
+- [ ] Operators know the handoff rule: station logins stay at fixed stations;
+      individual logins must change when the mobile/ad hoc operator changes.
 - [ ] Drawer shows the expected workflows for each role.
 
 ## Related

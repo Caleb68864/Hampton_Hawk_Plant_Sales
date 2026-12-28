@@ -35,12 +35,15 @@ Quantity        int
 Message         string?
 CreatedAt       DateTimeOffset
 DeletedAt       DateTimeOffset?
+UserId          Guid?  -- signed-in station or individual account
+Source          enum?  -- server write path, not camera/wedge/typed
 ```
 
 ### AdminAction fields
 
 ```
 Id          Guid
+UserId      Guid?  -- signed-in account
 ActionType  string  -- "ForceComplete", "Reset", etc.
 EntityType  string  -- "Order", "Inventory", ...
 EntityId    Guid
@@ -51,28 +54,21 @@ CreatedAt   DateTimeOffset
 
 ## Known gaps -- read this first
 
-`FulfillmentEvent` does **not** currently carry:
+`FulfillmentEvent` records nullable `UserId` and `Source`; the order's Scan
+history panel shows the account username and server write path. Register scans,
+inventory adjustments, admin actions and import batches also record the signed-in
+account on new rows. Historical rows can have no account attribution.
 
-- A user ID (which volunteer performed the scan).
-- A source flag (camera vs manual entry vs paper-recon).
-- A station / device identifier.
+**Proposed policy (recovered from an unverified 2026-11-22 draft; the owner has not confirmed it):** fixed stations use shared station accounts; mobile
+phones and ad hoc scanners use individual volunteer accounts. A phone dedicated
+to a fixed station uses that station's account. A station username identifies
+the station, not necessarily the person operating it. Use the shift assignment
+sheet when personal attribution is needed for those shared stations.
 
-This is a known shortfall and is tracked as a backlog item by the
-hardening pass (see `hardening-checklist.md` -> "Fulfillment audit
-attribution"). Until that lands, the sale-day audit story is:
-
-- **Who:** infer from station + time, using the volunteer assignment
-  sheet (paper, supervisor table) and the manual fulfillment log if
-  paper backup was used.
-- **Source:** infer from `console.debug` telemetry the operator
-  captured (see "Browser console telemetry" below) OR record
-  `<surface TBD>` in the post-sale report and follow up.
-- **Station / device:** `<surface TBD>` -- no backend record today.
-
-`AdminAction` *does* carry the operator-supplied reason on every admin
-override, so force-complete events have a richer trail than regular
-scans. That asymmetry is intentional: admin overrides bypass safety
-nets and so deserve more audit detail.
+Remaining gaps: no separate device identifier, and no persisted distinction
+between camera, keyboard-wedge and typed input. `Source` identifies the server
+write path (PickupScan, SessionScan, ManualFulfill or Undo), not the scanner hardware.
+Admin overrides also carry their operator-supplied reason.
 
 ## How to answer common audit questions
 
@@ -80,9 +76,8 @@ nets and so deserve more audit detail.
 
 1. Open the admin web app on the laptop.
 2. Navigate to the order detail.
-3. Read the fulfillment events list (`<surface TBD>` -- exact route
-   depends on the admin UI; the underlying API is
-   `GET /api/orders/{id}/fulfillment-events`).
+3. Read the Scan history panel on the order detail. The underlying API is
+   `GET /api/orders/{id}/events`.
 4. Look at the most recent `Accepted` event for each line. The order
    is **fully fulfilled** when every line has a matching accepted event
    summing to its `qtyOrdered`.
@@ -104,15 +99,12 @@ nets and so deserve more audit detail.
 
 ### "Who scanned this?"
 
-**Today:** not directly answerable from the backend. The cross-reference
-is:
-
-1. Note the `CreatedAt` timestamp of the fulfillment event.
-2. Match against the volunteer assignment sheet (paper) for that hour
-   and station.
-3. Confirm with the volunteer if a question remains.
-
-Until per-event user attribution lands, this is the documented procedure.
+1. Open the order's Scan history and read the **Account** column and timestamp.
+2. For an individual account, consult the supervisor's account-to-volunteer list.
+3. For a shared station account, match the station and time against the shift
+   assignment sheet to identify its operator.
+4. If an older event has no account recorded, use the manual log and shift sheet;
+   do not assume an account was captured retroactively.
 
 ### "Was it a camera scan or a manual entry?"
 
@@ -125,7 +117,7 @@ The post-sale procedure: assume any fulfillment that happened during
 the paper-backup window was manual or paper-recon (see
 `print-and-paper-backup.md`); everything else was either camera or
 manual via the mobile shell. The breakdown is `<surface TBD>` until
-backend attribution lands.
+input-method recording is added.
 
 ## Browser console telemetry (operator-only)
 
