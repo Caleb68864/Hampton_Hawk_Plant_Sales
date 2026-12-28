@@ -46,7 +46,7 @@ vi.mock('@/components/shared/audioFeedbackContext.js', () => ({
 }));
 
 vi.mock('@/stores/appStore.js', () => ({
-  useAppStore: <T,>(selector: (s: { saleClosed: boolean }) => T) => selector({ saleClosed: false }),
+  useAppStore: <T,>(selector: (s: { saleClosed: boolean }) => T) => selector({ saleClosed: true }), // sale closed: pickup and manual fulfil must still work
 }));
 vi.mock('@/stores/authStore.js', () => ({
   useAuthStore: <T,>(selector: (s: { openPinModal: typeof mockOpenPinModal }) => T) =>

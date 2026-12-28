@@ -129,6 +129,10 @@ public class OrderService : IOrderService
 
     public async Task<OrderResponse> CreateAsync(CreateOrderRequest request)
     {
+        // Close Sale ends new walk-up sales on this route family too.
+        if (request.IsWalkUp && await _adminService.IsSaleClosedAsync())
+            throw new ValidationException("Sales are closed. An admin can reopen them from Settings.");
+
         var orderNumber = string.IsNullOrWhiteSpace(request.OrderNumber)
             ? await GenerateOrderNumber()
             : request.OrderNumber.Trim();
@@ -226,6 +230,9 @@ public class OrderService : IOrderService
         // Clearing IsWalkUp on a draft would hide it from every register-only guard.
         if (order.IsWalkUp && order.Status == OrderStatus.Draft && !request.IsWalkUp)
             throw new ValidationException("A register draft cannot be converted to a regular order; close or cancel it from the register.");
+
+        if (!order.IsWalkUp && request.IsWalkUp && await _adminService.IsSaleClosedAsync())
+            throw new ValidationException("Sales are closed. An admin can reopen them from Settings.");
 
         order.CustomerId = request.CustomerId;
         order.SellerId = request.SellerId;

@@ -351,8 +351,8 @@ jobs:
 
           # The flag on is exactly when a lie about the scheme would pay off: the
           # cookie policy is SameAsRequest, so "this request was https" means "send
-          # the Secure cookie". No proxy is trusted here (ForwardedHeaders__* unset,
-          # the shipped default), so the API must not believe a word of it.
+          # the Secure cookie". Only the web container (172.29.88.10, the compose
+          # default) is trusted, so the API must not believe a word of it from anyone else.
           #
           # Both doors are checked. :8080 is published to 0.0.0.0, so a phone can
           # reach the API without going through nginx at all and set whatever

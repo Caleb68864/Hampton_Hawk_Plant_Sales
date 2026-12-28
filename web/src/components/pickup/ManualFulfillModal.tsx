@@ -4,7 +4,6 @@ import type { OrderLine } from '@/types/order.js';
 interface ManualFulfillModalProps {
   isOpen: boolean;
   lines: OrderLine[];
-  saleClosed: boolean;
   /** Resolves true when the line was fulfilled (the parent closes the modal). */
   onFulfill: (lineId: string, reason: string) => Promise<boolean>;
   onCancel: () => void;
@@ -15,7 +14,6 @@ interface ManualFulfillModalProps {
 export function ManualFulfillModal({
   isOpen,
   lines,
-  saleClosed,
   onFulfill,
   onCancel,
   error = null,
@@ -55,22 +53,7 @@ export function ManualFulfillModal({
       >
         <h2 className="text-lg font-semibold text-gray-900">Manual Fulfill</h2>
 
-        {saleClosed ? (
-          <div className="mt-4">
-            <p className="text-sm text-red-600 font-medium">
-              Sale is closed. Manual fulfillment is blocked.
-            </p>
-            <div className="mt-4 flex justify-end">
-              <button
-                type="button"
-                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
-                onClick={onCancel}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        ) : (
+        {(
           <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
             <div>
               <label htmlFor="manual-line" className="block text-sm font-medium text-gray-700">

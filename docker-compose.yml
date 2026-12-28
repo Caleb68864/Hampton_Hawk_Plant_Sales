@@ -66,7 +66,9 @@ networks:
   default:
     ipam:
       config:
-        # A subnet Docker's own defaults (172.17-172.28, 192.168.x) do not hand out.
+        # Fixed and private to this stack. If the host already uses 172.29.88.0/24,
+        # `compose up` fails with "Pool overlaps": change this, web's ipv4_address and the
+        # api default together (README, "Behind a reverse proxy").
         - subnet: 172.29.88.0/24
 
 volumes:
