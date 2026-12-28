@@ -61,6 +61,8 @@ public sealed class SessionScanCancelRaceTests
         _output.WriteLine($"scan: {result.First}\ncancel: {result.Second}\nerrors: {failures}");
 
         result.Second.Succeeded.Should().BeTrue($"cancel: {result.Second}");
+        result.First.Succeeded.Should().BeTrue($"the scan must finish (after its retry), not just fail: {result.First}");
+        result.First.Value!.Result.Should().NotBe(ScanSessionResult.Accepted, "the only member order was cancelled");
         (await SaleData.OnHandAsync(db, sale.PlantId)).Should().Be(5, "the order was cancelled before the scan locked its lines");
         (await SaleData.TotalFulfilledAsync(db, sale.PlantId)).Should().Be(0);
     }

@@ -215,6 +215,30 @@ describe('useScanWorkflow stale-response ordering', () => {
     expect(ids[2]).not.toBe(ids[0]);
   });
 
+  it('drops the undo request id once another scan happens', async () => {
+    let n = 0;
+    vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID: () => `uuid-${++n}` });
+    mockGetById.mockResolvedValue(makeOrder(2));
+    mockScan.mockResolvedValue({ result: 'Accepted', orderId: 'o-1', orderRemainingItems: 1 } as ScanResponse);
+    const { result } = renderHook(() => useScanWorkflow({ mode: 'order', id: 'o-1' }));
+    await act(async () => {});
+
+    mockUndo.mockRejectedValueOnce(new Error('timeout'));
+    await act(async () => {
+      await result.current.undoLastScan();
+    });
+    await act(async () => {
+      await result.current.scan('PL-HYD', 1);
+    });
+    mockUndo.mockResolvedValueOnce({ result: 'Accepted', orderId: 'o-1', orderRemainingItems: 1 } as ScanResponse);
+    await act(async () => {
+      await result.current.undoLastScan();
+    });
+
+    const ids = mockUndo.mock.calls.map((c) => c[1] as string);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
   it('reuses the undo request id when a failed undo is resent, and not after a success', async () => {
     let n = 0;
     vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID: () => `uuid-${++n}` });

@@ -452,9 +452,13 @@ public class FulfillmentService : IFulfillmentService
         if (requestId != null)
         {
             var prior = await _db.FulfillmentEvents.AsNoTracking()
-                .FirstOrDefaultAsync(e => e.OrderId == orderId && e.IdempotencyKey == requestId
-                                          && e.Source == FulfillmentEventSource.Undo && e.DeletedAt == null);
-            if (prior != null) return await BuildUndoReplayAsync(orderId, prior);
+                .FirstOrDefaultAsync(e => e.OrderId == orderId && e.IdempotencyKey == requestId && e.DeletedAt == null);
+            if (prior != null)
+            {
+                if (prior.Source != FulfillmentEventSource.Undo)
+                    throw new ValidationException("This request id was already used for a scan. Send a new one.");
+                return await BuildUndoReplayAsync(orderId, prior);
+            }
         }
 
         // Find most recent Accepted event for this order — AsNoTracking to avoid stale cache

@@ -87,7 +87,7 @@ public class CookiePrincipalValidatorTests
     }
 
     [Fact]
-    public async Task CookieWithoutAStamp_IssuedBeforeTheClaimExisted_StaysValid()
+    public async Task CookieWithoutAStamp_IssuedBeforeTheClaimExisted_StaysValid_AndIsStampedAndRenewed()
     {
         var id = Guid.NewGuid();
         var (ctx, _) = BuildStampedContext(id, User(id, true, AppRole.Pickup), cookieStamp: null, currentStamp: "anything", "Pickup");
@@ -95,6 +95,8 @@ public class CookiePrincipalValidatorTests
         await CookiePrincipalValidator.ValidateAsync(ctx);
 
         ctx.Principal.Should().NotBeNull();
+        ctx.Principal!.FindFirstValue(CookiePrincipalValidator.SessionStampClaim).Should().Be("anything");
+        ctx.ShouldRenew.Should().BeTrue();
     }
 
     [Fact]

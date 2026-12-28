@@ -33,15 +33,23 @@ public static class CookiePrincipalValidator
             return;
         }
 
-        // A password reset must end sessions signed in with the old password. Cookies
-        // issued before this claim existed carry none and stay valid until they expire
-        // (12 h at most); every new login carries it.
+        // A password reset must end sessions signed in with the old password. A cookie
+        // issued before this claim existed carries none: it stays valid, and is given the
+        // current stamp (and renewed) on its next request, so from then on a reset ends it
+        // too. Without that, a sliding-expiry cookie in daily use would never get one.
         var cookieStamp = context.Principal!.FindFirstValue(SessionStampClaim);
+        var currentStamp = await users.GetSessionStampAsync(userId);
         if (cookieStamp is not null
-            && !string.Equals(cookieStamp, await users.GetSessionStampAsync(userId), StringComparison.Ordinal))
+            && !string.Equals(cookieStamp, currentStamp, StringComparison.Ordinal))
         {
             await RejectAsync(context);
             return;
+        }
+        if (cookieStamp is null && currentStamp is not null && context.Principal.Identity is ClaimsIdentity identity)
+        {
+            identity.AddClaim(new Claim(SessionStampClaim, currentStamp));
+            context.ReplacePrincipal(context.Principal);
+            context.ShouldRenew = true;
         }
 
         // Roles in the cookie must match the roles on record; a mismatch means an

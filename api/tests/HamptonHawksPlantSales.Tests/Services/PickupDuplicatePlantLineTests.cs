@@ -155,6 +155,20 @@ public class PickupDuplicatePlantLineTests
     }
 
     [Fact]
+    public async Task Test_10_a_request_id_already_used_by_a_scan_is_refused_not_a_500()
+    {
+        using var db = MockDbContextFactory.Create();
+        var s = await SeedAsync(db, (1, 0), (1, 0), onHand: 5);
+        var svc = Svc(db);
+        await svc.ScanAsync(s.Order, "BC-DUP", 1, "shared-id");
+
+        var act = () => svc.UndoLastScanAsync(s.Order, "test", "tester", "shared-id");
+
+        await act.Should().ThrowAsync<FluentValidation.ValidationException>().WithMessage("*request id*");
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Test_09_a_resent_undo_with_the_same_request_id_reverses_only_once()
     {
         using var db = MockDbContextFactory.Create();
