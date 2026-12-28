@@ -39,7 +39,7 @@ public class SettingsController : ControllerBase
     }
 
     /// <summary>
-    /// Toggles the SaleClosed flag. When closed, new orders and modifications are blocked. Requires admin PIN.
+    /// Toggles the SaleClosed flag. When closed, no new walk-up/register sale can be started; pickup scanning still works. Requires admin PIN.
     /// </summary>
     /// <param name="request">SaleClosed state and reason.</param>
     /// <response code="200">Updated settings.</response>

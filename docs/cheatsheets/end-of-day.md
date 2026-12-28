@@ -20,7 +20,7 @@
 2. Click **Close Sale**
 3. Enter the admin PIN
 4. Provide a reason (e.g., "End of sale day")
-5. This prevents any further order creation or modification
+5. This stops the register from starting any new walk-up sale (pickup of pre-orders still works)
 
 ## Step 5: Print Final Reports
 - Print the **Dashboard** metrics for records

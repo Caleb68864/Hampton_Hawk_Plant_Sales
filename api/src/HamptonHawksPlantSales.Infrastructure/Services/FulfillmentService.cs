@@ -106,17 +106,8 @@ public class FulfillmentService : IFulfillmentService
         // 0. The order must exist, not be deleted, and be Open/InProgress.
         await EnsureOrderAcceptsFulfillmentAsync(orderId);
 
-        // 1. Check SaleClosed
-        if (await _adminService.IsSaleClosedAsync())
-        {
-            await CreateEvent(FulfillmentEventSource.PickupScan, orderId, null, barcode, FulfillmentResult.SaleClosedBlocked, BuildActionMessage("Sales are currently closed.", "Ask an admin to reopen sales or try again when sales are open."));
-            return new ScanResponse
-            {
-                Result = FulfillmentResult.SaleClosedBlocked,
-                OrderId = orderId,
-                OrderRemainingItems = 0
-            };
-        }
+        // Close Sale does not stop pickup: customers still collect pre-orders after
+        // the sale closes (owner decision 2026-12-21; end-of-day cheatsheet).
 
         // 2. Normalize scan input (scanner barcode or manually typed SKU)
         barcode = barcode.Trim();
@@ -265,6 +256,7 @@ public class FulfillmentService : IFulfillmentService
                 OrderId = orderId,
                 PlantCatalogId = plant.Id,
                 Barcode = barcode,
+                OrderLineId = lockedOrderLine.Id,
                 Result = FulfillmentResult.Accepted,
                 Quantity = applied,
                 IdempotencyKey = scanId,
@@ -320,18 +312,6 @@ public class FulfillmentService : IFulfillmentService
         {
             var replay = await TryReplayScanAsync(orderId, requestId);
             if (replay != null) return replay;
-        }
-
-        if (await _adminService.IsSaleClosedAsync())
-        {
-            await CreateEvent(FulfillmentEventSource.ManualFulfill, orderId, null, "MANUAL", FulfillmentResult.SaleClosedBlocked,
-                BuildActionMessage("Sales are currently closed.", "Ask an admin to reopen sales or try again when sales are open."));
-            return new ScanResponse
-            {
-                Result = FulfillmentResult.SaleClosedBlocked,
-                OrderId = orderId,
-                OrderRemainingItems = 0
-            };
         }
 
         // Serializable conflicts with a scan or a bulk status change are routine;
@@ -426,6 +406,7 @@ public class FulfillmentService : IFulfillmentService
                 OrderId = orderId,
                 PlantCatalogId = line.PlantCatalogId,
                 Barcode = "MANUAL",
+                OrderLineId = line.Id,
                 Result = FulfillmentResult.Accepted,
                 IdempotencyKey = requestId,
                 Message = $"MANUAL FULFILL: {request.OperatorName} fulfilled 1x '{line.PlantCatalog.Name}'. Reason: {request.Reason}. Fulfilled {line.QtyFulfilled}/{line.QtyOrdered}."
@@ -465,18 +446,6 @@ public class FulfillmentService : IFulfillmentService
 
     public async Task<ScanResponse> UndoLastScanAsync(Guid orderId, string reason, string operatorName)
     {
-        // Check SaleClosed
-        if (await _adminService.IsSaleClosedAsync())
-        {
-            await CreateEvent(FulfillmentEventSource.Undo, orderId, null, string.Empty, FulfillmentResult.SaleClosedBlocked, BuildActionMessage("Sales are currently closed.", "Ask an admin to reopen sales or try again when sales are open."));
-            return new ScanResponse
-            {
-                Result = FulfillmentResult.SaleClosedBlocked,
-                OrderId = orderId,
-                OrderRemainingItems = 0
-            };
-        }
-
         // Find most recent Accepted event for this order — AsNoTracking to avoid stale cache
         var lastAccepted = await _db.FulfillmentEvents
             .AsNoTracking()
@@ -510,10 +479,16 @@ public class FulfillmentService : IFulfillmentService
             var inventory = await _db.Inventories
                 .FirstOrDefaultAsync(i => i.PlantCatalogId == lastAccepted.PlantCatalogId);
 
-            var orderLine = await _db.OrderLines
-                .Where(l => l.OrderId == orderId && l.PlantCatalogId == lastAccepted.PlantCatalogId && l.DeletedAt == null && l.QtyFulfilled > 0)
-                .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
-                .FirstOrDefaultAsync();
+            // The event names the line it filled; reverse exactly that one. Only events
+            // from before OrderLineId existed fall back to guessing the newest line of
+            // the plant with something fulfilled, which can be the wrong line when an
+            // order holds several lines for one plant.
+            var orderLine = lastAccepted.OrderLineId is Guid recordedLineId
+                ? await _db.OrderLines.FirstOrDefaultAsync(l => l.Id == recordedLineId && l.OrderId == orderId && l.DeletedAt == null)
+                : await _db.OrderLines
+                    .Where(l => l.OrderId == orderId && l.PlantCatalogId == lastAccepted.PlantCatalogId && l.DeletedAt == null && l.QtyFulfilled > 0)
+                    .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
+                    .FirstOrDefaultAsync();
 
             var eventToUndo = await _db.FulfillmentEvents
                 .FirstOrDefaultAsync(e => e.Id == lastAccepted.Id);
@@ -543,6 +518,7 @@ public class FulfillmentService : IFulfillmentService
                 Source = FulfillmentEventSource.Undo,
                 OrderId = orderId,
                 PlantCatalogId = lastAccepted.PlantCatalogId,
+                OrderLineId = orderLine.Id,
                 Barcode = lastAccepted.Barcode,
                 Result = FulfillmentResult.Undone,
                 Quantity = reversed,

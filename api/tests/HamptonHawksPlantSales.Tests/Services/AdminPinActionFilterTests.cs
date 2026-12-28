@@ -147,6 +147,65 @@ public class AdminPinActionFilterTests : IDisposable
     }
 
     [Fact]
+    public async Task RequestsWithNoPin_DoNotSpendTheClientsBudget()
+    {
+        var filter = BuildFilter("1234");
+
+        // A request that carries no PIN is not a guess. A shared address must not be
+        // lockable by headerless requests (it would block every station behind it).
+        for (var i = 0; i < AdminPinActionFilter.MaxFailuresPerWindow + 5; i++)
+        {
+            var attempt = BuildContext<RequiresAdminPinAttribute>(HttpMethods.Post);
+            await filter.OnActionExecutionAsync(attempt, () => Task.FromResult<ActionExecutedContext>(null!));
+            Assert.Equal(403, Assert.IsType<JsonResult>(attempt.Result).StatusCode);
+        }
+
+        var real = BuildContext<RequiresAdminPinAttribute>(HttpMethods.Post);
+        real.HttpContext.Request.Headers["X-Admin-Pin"] = "1234";
+        real.HttpContext.Request.Headers["X-Admin-Reason"] = "real";
+        var nextCalled = false;
+        await filter.OnActionExecutionAsync(real, () =>
+        {
+            nextCalled = true;
+            return Task.FromResult(new ActionExecutedContext(real, new List<IFilterMetadata>(), new object()));
+        });
+        Assert.True(nextCalled);
+    }
+
+    [Fact]
+    public async Task RotatingTheLow64BitsOfAnIPv6Address_DoesNotBuyAFreshBudget()
+    {
+        var filter = BuildFilter("1234");
+
+        for (var i = 0; i < AdminPinActionFilter.MaxFailuresPerWindow; i++)
+        {
+            var attempt = BuildContext<RequiresAdminPinAttribute>(HttpMethods.Post);
+            attempt.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse($"2001:db8:1:2::{i + 1:x}");
+            attempt.HttpContext.Request.Headers["X-Admin-Pin"] = "0000";
+            attempt.HttpContext.Request.Headers["X-Admin-Reason"] = "guess";
+            await filter.OnActionExecutionAsync(attempt, () => Task.FromResult<ActionExecutedContext>(null!));
+        }
+
+        var next = BuildContext<RequiresAdminPinAttribute>(HttpMethods.Post);
+        next.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("2001:db8:1:2:abcd::9");
+        next.HttpContext.Request.Headers["X-Admin-Pin"] = "0000";
+        next.HttpContext.Request.Headers["X-Admin-Reason"] = "guess";
+        await filter.OnActionExecutionAsync(next, () => Task.FromResult<ActionExecutedContext>(null!));
+        Assert.Equal(429, Assert.IsType<JsonResult>(next.Result).StatusCode);
+    }
+
+    [Fact]
+    public void KeyFor_FoldsMappedIPv4_AndBucketsIPv6By64()
+    {
+        var f = HamptonHawksPlantSales.Infrastructure.Services.AdminPinFailures.KeyFor;
+        Assert.Equal("10.0.0.5", f(System.Net.IPAddress.Parse("::ffff:10.0.0.5")));
+        Assert.Equal("10.0.0.5", f(System.Net.IPAddress.Parse("10.0.0.5")));
+        Assert.Equal(f(System.Net.IPAddress.Parse("2001:db8:1:2::1")), f(System.Net.IPAddress.Parse("2001:db8:1:2:f::2")));
+        Assert.NotEqual(f(System.Net.IPAddress.Parse("2001:db8:1:2::1")), f(System.Net.IPAddress.Parse("2001:db8:1:3::1")));
+        Assert.Equal("unknown", f(null));
+    }
+
+    [Fact]
     public async Task CorrectPins_NeverCountTowardLockout()
     {
         var filter = BuildFilter("1234");

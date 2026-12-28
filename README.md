@@ -332,7 +332,7 @@ Generated output goes to:
 | `Bootstrap__AdminUsername` | Username for the auto-created first admin | (not set — skipped if empty) |
 | `Bootstrap__AdminPassword` | Password for the auto-created first admin | (not set — skipped if empty) |
 | `Session__AllowInsecureCookieOverHttp` | Issue session cookies without `Secure` on plain-http requests, so phones on the LAN can stay logged in. See [Phones on the LAN](#phones-on-the-lan-plain-http). | off |
-| `ForwardedHeaders__KnownProxies` | Comma-separated addresses of proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` the API will believe. See [Behind a reverse proxy](#behind-a-reverse-proxy). | empty — no proxy trusted |
+| `ForwardedHeaders__KnownProxies` | Comma-separated addresses of proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` the API will believe. See [Behind a reverse proxy](#behind-a-reverse-proxy). | `docker-compose.yml`: the `web` container, `172.29.88.10`. Unset in the app itself: no proxy trusted |
 | `ForwardedHeaders__KnownNetworks` | The same, given as comma-separated CIDR ranges (`172.16.0.0/12`). | empty — no proxy trusted |
 | `Reports__LiveSaleKpiAnonymous` | Let `/api/reports/live-sale-kpi` (the projector page) be read without signing in. Set `false` when the API is reachable from the internet and the sale totals should not be public; the projector then needs a signed-in browser. | `true` |
 
@@ -392,7 +392,21 @@ terminates TLS in front, because then:
   lockout treat the whole building as a single visitor, and the request log records the
   proxy for every line.
 
-Tell it which proxy to trust. In a `.env` file next to `docker-compose.yml`:
+**The shipped `docker-compose.yml` already trusts the `web` container, and only it.** The API
+accepts IP addresses only (a container name stops it at startup), so compose gives the
+stack a fixed subnet (`172.29.88.0/24`) and pins `web` to `172.29.88.10`, and the API's
+`ForwardedHeaders__KnownProxies` defaults to that address. Result: the admin-PIN lockout and
+the login throttle see each station's own address (the one nginx saw) instead of one shared
+address for the whole venue, while a phone that reaches `:8080` directly arrives from the
+bridge gateway, is not trusted, and still cannot forge an address. Set
+`ForwardedHeaders__KnownProxies=` (empty) in `.env` to trust nobody. If the subnet clashes
+with a network on the host, change both the `subnet`/`ipv4_address` in `docker-compose.yml`
+and the default together (`ComposeTrustedProxyTests` fails if they drift apart). One caveat
+to check at the venue: on Docker Desktop (Windows/macOS) the engine may rewrite every
+client's address to the VM gateway before nginx sees it, which puts everyone back in one
+bucket; `docker compose logs api` shows the client address of each rejected PIN.
+
+To trust a different proxy instead, in a `.env` file next to `docker-compose.yml`:
 
 ```
 ForwardedHeaders__KnownProxies=172.18.0.4
@@ -668,16 +682,18 @@ Mobile-specific design lives in `web/src/styles/mobile-theme.css` (paper backgro
 
 ## Sale Closed Behavior
 
-The current app behavior treats sale-closed mode as a hard stop for pickup scanning.
+Sale-closed mode ends new sales; it does not stop pickup. Customers still collect
+pre-orders after the sale closes (owner decision 2026-12-21).
 
 When **Sale Closed** is enabled:
-- barcode scanning is disabled
-- pickup fulfillment is blocked
-- manual fulfill is blocked
-- new orders and modifications should not continue
+- the register cannot start a new walk-up sale (`POST /api/walkup-register/draft` and
+  `POST /api/walkup/orders` are refused); a sale already open can still be rung up,
+  closed or cancelled
+- pickup scanning, scan sessions, manual fulfill and undo keep working
 - printing and read-only lookup/reporting remain available
+- admin edits (orders, imports, inventory) are not blocked
 
-To resume pickup work:
+To start new walk-up sales again:
 1. Open **Settings**.
 2. Turn **Sale Closed** off.
 3. Enter the admin PIN and reason when prompted.

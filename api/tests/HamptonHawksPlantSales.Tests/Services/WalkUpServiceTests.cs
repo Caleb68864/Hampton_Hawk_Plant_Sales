@@ -45,6 +45,20 @@ public class WalkUpServiceTests
     // --- EP-12: Create Walk-Up Order Tests ---
 
     [Fact]
+    public async Task CreateWalkUpOrder_WhenSaleClosed_IsRefused_AndCreatesNothing()
+    {
+        using var db = CreateDb();
+        var (service, _, admin) = CreateService(db);
+        admin.Setup(a => a.IsSaleClosedAsync()).ReturnsAsync(true);
+
+        var act = () => service.CreateWalkUpOrderAsync(new CreateWalkUpOrderRequest { DisplayName = "Late Walk-Up" });
+
+        await act.Should().ThrowAsync<FluentValidation.ValidationException>().WithMessage("*closed*");
+        (await db.Orders.IgnoreQueryFilters().CountAsync()).Should().Be(0);
+        (await db.Customers.IgnoreQueryFilters().CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task CreateWalkUpOrder_WithDisplayName_CreatesCustomerAndOrder()
     {
         // Arrange

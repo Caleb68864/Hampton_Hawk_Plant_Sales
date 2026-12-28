@@ -36,6 +36,15 @@ public class FulfillmentEvent : EventEntity, IUserAttributed
     /// </summary>
     public Guid? UserId { get; set; }
 
+    /// <summary>
+    /// The order line this event changed, recorded on Accepted events so Undo reverses
+    /// exactly the line the scan filled instead of guessing among an order's lines for
+    /// the same plant. Null on rows written before this column existed (undo then falls
+    /// back to the old heuristic) and on events that touch no line. Deliberately not a
+    /// foreign key: lines can be soft-deleted and the audit row must outlive them.
+    /// </summary>
+    public Guid? OrderLineId { get; set; }
+
     /// <summary>Which server write path recorded the event. Null on older rows.</summary>
     public FulfillmentEventSource? Source { get; set; }
 

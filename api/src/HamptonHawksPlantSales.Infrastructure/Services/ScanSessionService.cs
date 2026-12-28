@@ -168,16 +168,6 @@ public class ScanSessionService : IScanSessionService
             };
         }
 
-        if (await _adminService.IsSaleClosedAsync())
-        {
-            return new ScanSessionScanResponse
-            {
-                Result = ScanSessionResult.SaleClosedBlocked,
-                Message = "Sales are currently closed.",
-                Session = await BuildResponseAsync(sessionId, sessionExisting)
-            };
-        }
-
         var plant = await _db.PlantCatalogs
             .AsNoTracking()
             .FirstOrDefaultAsync(p => (p.Barcode == plantBarcode || p.Sku == plantBarcode) && p.DeletedAt == null);
@@ -413,6 +403,7 @@ public class ScanSessionService : IScanSessionService
                     OrderId = lockedLine.OrderId,
                     PlantCatalogId = plant.Id,
                     Barcode = plantBarcode,
+                    OrderLineId = lockedLine.Id,
                     Result = FulfillmentResult.Accepted,
                     Quantity = applyHere,
                     // Only the first event carries the scan id: (OrderId, IdempotencyKey)

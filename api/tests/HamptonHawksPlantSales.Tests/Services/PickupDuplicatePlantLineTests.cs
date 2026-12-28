@@ -106,4 +106,51 @@ public class PickupDuplicatePlantLineTests
         (await db.FulfillmentEvents.CountAsync(e => e.Result == FulfillmentResult.Accepted && e.DeletedAt == null)).Should().Be(1);
         (await db.Inventories.SingleAsync()).OnHandQty.Should().Be(5);
     }
+
+    [Fact]
+    public async Task Test_06_undo_reverses_the_line_the_scan_filled_not_the_newest_line()
+    {
+        using var db = MockDbContextFactory.Create();
+        var s = await SeedAsync(db, (1, 0), (1, 0), onHand: 5);
+        var svc = Svc(db);
+        await svc.ScanAsync(s.Order, "BC-DUP");            // fills A
+        await svc.ScanAsync(s.Order, "BC-DUP");            // fills B
+        var a = await db.OrderLines.FindAsync(s.A);
+        a!.QtyOrdered = 2;                                  // the desk raises A afterwards
+        await db.SaveChangesAsync();
+        await Task.Delay(20);
+        await svc.ScanAsync(s.Order, "BC-DUP");            // fills A again (oldest with room)
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(2);
+
+        await svc.UndoLastScanAsync(s.Order, "test", "tester");
+
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(1, "the last scan filled A");
+        (await db.OrderLines.FindAsync(s.B))!.QtyFulfilled.Should().Be(1, "B was not the line scanned last");
+    }
+
+    [Fact]
+    public async Task Test_07_undo_of_a_manual_fulfil_reverses_the_line_that_was_fulfilled()
+    {
+        using var db = MockDbContextFactory.Create();
+        var s = await SeedAsync(db, (1, 0), (1, 1), onHand: 5);
+        await Svc(db).ManualFulfillAsync(s.Order, new HamptonHawksPlantSales.Core.DTOs.ManualFulfillRequest
+        {
+            OrderLineId = s.A, Reason = "label missing", OperatorName = "tester"
+        });
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(1);
+
+        await Svc(db).UndoLastScanAsync(s.Order, "test", "tester");
+
+        (await db.OrderLines.FindAsync(s.A))!.QtyFulfilled.Should().Be(0);
+        (await db.OrderLines.FindAsync(s.B))!.QtyFulfilled.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Test_08_accepted_scans_record_the_line_they_filled()
+    {
+        using var db = MockDbContextFactory.Create();
+        var s = await SeedAsync(db, (1, 1), (1, 0), onHand: 5);
+        await Svc(db).ScanAsync(s.Order, "BC-DUP");
+        (await db.FulfillmentEvents.SingleAsync(e => e.Result == FulfillmentResult.Accepted)).OrderLineId.Should().Be(s.B);
+    }
 }

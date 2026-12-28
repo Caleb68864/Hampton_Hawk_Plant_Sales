@@ -27,6 +27,9 @@ public class WalkUpService : IWalkUpService
 
     public async Task<OrderResponse> CreateWalkUpOrderAsync(CreateWalkUpOrderRequest request)
     {
+        if (await _adminService.IsSaleClosedAsync())
+            throw new ValidationException("Sales are closed. An admin can reopen them from Settings.");
+
         Guid customerId;
 
         if (request.CustomerId.HasValue)

@@ -45,6 +45,19 @@ public class WalkUpRegisterServiceTests
         .Build();
 
     [Fact]
+    public async Task CreateDraft_WhenSaleClosed_IsRefused_AndCreatesNothing()
+    {
+        using var db = CreateDb();
+        var (service, _, admin) = CreateService(db);
+        admin.Setup(a => a.IsSaleClosedAsync()).ReturnsAsync(true);
+
+        var act = () => service.CreateDraftAsync(new CreateDraftRequest { WorkstationName = "Pickup-1" });
+
+        await act.Should().ThrowAsync<ValidationException>().WithMessage("*closed*");
+        (await db.Orders.IgnoreQueryFilters().CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task CreateDraft_ReturnsDraftStatusWalkUpNullCustomer()
     {
         using var db = CreateDb();

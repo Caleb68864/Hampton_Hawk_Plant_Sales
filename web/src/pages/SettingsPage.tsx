@@ -305,7 +305,7 @@ export function SettingsPage() {
 
         {settings?.saleClosed && (
           <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">
-            Sale is CLOSED. Barcode scanning and pickup fulfillment are disabled. Toggle above to re-open (requires admin PIN).
+            Sale is CLOSED. The register cannot start new walk-up sales; pickup of pre-orders still works. Toggle above to re-open (requires admin PIN).
           </div>
         )}
       </div>
