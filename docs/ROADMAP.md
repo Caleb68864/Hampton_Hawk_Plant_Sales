@@ -5,7 +5,23 @@ Single list of open and done follow-ups. Sources: `docs/improve/2026-08-16-sweep
 `docs/mobile-sale-day-readiness/`, `docs/findings/`. Keep this file current when an
 item is started, finished, or dropped. Ordered by sale-day impact.
 
-Last updated: 2026-12-28 (Monday blitz review).
+Last updated: 2026-12-28 (Monday blitz review; salvage of the 11-22 edits ported).
+
+
+## Owner direction — pause until the next sale, 2026-11-22
+
+> Recovered 2026-12-28 from `salvage/2026-11-22`; unverified (see the note under "Owner confirmations"). The owner has since asked for continued work (12-21 and 12-28 blitzes), so this pause is superseded.
+
+The owner considers Hampton Hawk ready for now. Defer further feature work and
+historical-price backfill until planning the next sale. Keep existing sale data
+unchanged; reconstruct missing prices only from reliable records if that work is
+reopened. Account policy remains shared logins at fixed stations and individual
+logins for phone/ad hoc operators; live projector totals remain anonymous.
+
+Before the next sale, revisit the existing venue-network check, real-phone and
+scanner drill, rehearsal cleanup, and account/role provisioning. These remain
+pre-sale checks, not claims that every device has already been verified. No new
+blocker has been identified that warrants more work now.
 
 ## Open
 
@@ -22,10 +38,9 @@ Last updated: 2026-12-28 (Monday blitz review).
   hotspot NAT between them and the server).
 
 As of 2026-11-22 the item above is the only open one: it needs the real venue
-network, so it stays open. `CLAUDE.md`'s CI paragraph still names only
-`sale-day.spec.ts` and "5 logins"; the compose job now runs `imports-reports`,
-`route-crawl` and `sale-day` (7 logins in the specs, 9 with the job's own steps).
-Left for the owner, since it is the agent instruction file.
+network, so it stays open. The stale CI-documentation follow-up was verified
+resolved on 2026-11-22: `CLAUDE.md` already describes the three compose specs
+(`imports-reports`, `route-crawl` and `sale-day`).
 
 ### Checkpoint 2026-12-14 (agent session, for resuming)
 
@@ -91,7 +106,7 @@ Review of the 12-21 merges (#92, #94), 2026-12-28: (1) a PIN-gated request with 
 | Fulfillment attribution follow-ups. **Decided by agent 2026-11-22 (owner may revisit):** (1) input method (camera / wedge / typed) is not recorded: it would be client-asserted, not proof, and nothing in the audit needs it. (2) Attribution stays per station login; no per-person logins or "who is scanning" prompt (sale-day friction). (3) Register scans, inventory adjustments, admin actions and import batches now carry `UserId` too: new `IUserAttributed`, stamped by `AppDbContext` on insert from `ICurrentUser` when the caller has not set it (nullable, no FK, migration `AddEventUserAttribution`, existing rows untouched). (4) The order page now shows a scan history (when, result, how, station login), with `GET .../events` returning the account's username. Unit tests: stamping (fails with it disabled), explicit/null user, the API's DI picking the context constructor that takes the user, username resolution; a component test for the history | `Core/Models/IUserAttributed.cs`, `AppDbContext`, `FulfillmentService.GetEventsAsync`, `components/orders/OrderScanHistory.tsx`, `OrderDetailPage` | `feat/pickup-search-and-policy` |
 | Soft-deleting a customer, seller or plant dropped its orders from the per-entity reports while the totals kept them. **Decided by agent 2026-11-22 (owner may revisit):** sales by customer and by seller now also list soft-deleted customers/sellers that have counted sales, marked "(deleted)", so the rows add up to the totals; ones with no sales stay hidden. Plants are different: a deleted plant cannot be scanned (open orders for it would be stuck), and the line's fallback price comes through the soft-delete filter, so its older lines read $0 in every report, totals included. So a plant on any non-cancelled order can no longer be deleted ("mark it inactive instead"); unused plants still delete. Not changed: plants already deleted before this keep reading $0 for lines from before `UnitPrice` was recorded (fixing that means a data change, left to the owner). Unit tests fail on the old code; a Postgres test reads a deleted customer's row | `ReportService.GetSalesByCustomerAsync` / `GetSalesBySellerAsync`, `PlantService.DeleteAsync`, `PostgresTests/SalePriceTests.cs` | `feat/pickup-search-and-policy` |
 | Import history and issue lists stopped at 100 batches / 200 issues with no way to see the rest; uploads had no server-side cap but Kestrel's 30 MB. **Decided by agent 2026-11-22 (owner may revisit):** history shows 50 at a time with "Load older imports"; an issue list loads every page (bounded by the file); the three import endpoints take at most 10 MB (`[RequestSizeLimit]`), the cap the Imports page already enforced, so a bigger request is a 413 before it is read. Imports still read the whole (capped) file, which the parsers need. Vitest for the page and the issue helper (fail on the old code), attribute test for the cap | `ImportsPage`, `web/src/api/imports.ts`, `ImportController` | `feat/pickup-search-and-policy` |
-| `live-sale-kpi` is anonymous (projector) and publishes sale totals. **Decided by agent 2026-11-22 (owner may revisit):** keep it anonymous by default, so the projector works as it does today, and add `Reports__LiveSaleKpiAnonymous` (README, API environment variables): `false` makes it require a signed-in browser. Controller tests: default and `true` allow anonymous, `false` refuses anonymous (401) and still serves a signed-in user; the refusal test fails with the setting ignored | `ReportsController.GetLiveSaleKpi`, `README.md` | `feat/pickup-search-and-policy` |
+| `live-sale-kpi` is anonymous (projector) and publishes sale totals. **Decided by agent 2026-11-22 (owner may revisit; a later note records a confirmation that is unverified):** keep it anonymous by default, so the projector works as it does today, and add `Reports__LiveSaleKpiAnonymous` (README, API environment variables): `false` makes it require a signed-in browser. Controller tests: default and `true` allow anonymous, `false` refuses anonymous (401) and still serves a signed-in user; the refusal test fails with the setting ignored | `ReportsController.GetLiveSaleKpi`, `README.md` | `feat/pickup-search-and-policy` |
 | 500s echoed the raw exception text (SQL, type names, file paths) to the client. **Decided by agent 2026-11-22 (owner may revisit):** a 500 now sends "Unexpected server error (reference <trace id>)..." and logs the exception under that reference; 4xx messages, which are the ones written for volunteers and which `errorMessaging.ts` maps, still go out unchanged. `errorMessaging.ts` maps the reference message and the new 409 collision message to their guidance. The patterns that matched raw 500 text (deadlock, serialize access) now arrive as the 409 from the previous commit. Middleware test (fails with the old body), node tests (fail on the old patterns) | `ExceptionHandlerMiddleware`, `web/src/utils/errorMessaging.ts` | `feat/pickup-search-and-policy` |
 | Order status hygiene. **Decided by agent 2026-11-22 (owner may revisit):** (1) `UpdateAsync` and bulk status refuse Draft as a target (Draft is the register's open-sale state and hides an order from every list and report); every other status change stays allowed, as before. (2) Reset keeps its behaviour (Complete -> InProgress, fulfilled quantities and stock untouched, the non-destructive reading); its API doc, which said it cleared progress, now says what it does. (3) `BarcodeLockedAt` (set by a plant's first scan) is now enforced: a plain edit cannot change a scanned plant's barcode (its labels are on plants); the new `PUT /api/plants/{id}/locked-barcode` with the admin PIN can, and the plant page prompts for it. A plant import upsert keeps a locked barcode, updates the other fields and records a `BarcodeLocked` issue. Unit tests fail with each check disabled; page test fails on the old page | `OrderService`, `FulfillmentController` doc, `PlantService.UpdateAsync`, `PlantsController.UpdateLockedBarcode`, `PlantImportHandler`, `PlantDetailPage` | `feat/pickup-search-and-policy` |
 | Customer/seller deletes. **Decided by agent 2026-11-22 (owner may revisit):** single deletes now need the admin PIN and a reason, the same bar as the bulk deletes (a delete drops the record's orders out of lookups and per-entity reports). Creating and editing customers and sellers stays open to every LookupCapable role, so volunteers can still add a walk-in or fix a phone number. The detail pages prompt for the PIN; cancelling the prompt deletes nothing. Attribute test and page tests fail on the old code | `CustomersController.Delete`, `SellersController.Delete`, `web/src/api/customers.ts`, `sellers.ts`, `CustomerDetailPage`, `SellerDetailPage` | `feat/pickup-search-and-policy` |
@@ -140,3 +155,41 @@ Runs since 2026-11-02 (`CI`): 2 failures.
 
 - Decided by agent (owner may revisit), 2026-12-21: order Delete and plant create/update/delete are AdminOnly (no PIN prompt, since the web UI has none for these); order Update stays open to POS/Pickup roles because NewOrderPage uses it.
 - Decided by agent (owner may revisit), 2026-12-21: CI concurrency group gives draft PR runs their own group (run id), so a draft run cannot cancel a ready-for-review run.
+
+
+
+## Owner confirmations — routine recommendations, 2026-11-22
+
+> Recovered 2026-12-28 from the uncommitted 11-22 edits (`salvage/2026-11-22`). Written by an agent in that session and not verified against anything the owner wrote: treat the "owner confirmed / owner revision / owner direction" statements in this file dated 2026-11-22 as unconfirmed until the owner says so.
+
+The owner delegated straightforward recommendations for bulk confirmation.
+Keep the existing behavior for the items below; this confirms the design choice,
+not completion of any outstanding hardware or live-service verification.
+Original decision entries remain historical records.
+
+- **Confirmed:** Plants on orders can't be deleted.
+- **Confirmed:** Deleted customers and sellers shown in reports.
+- **Confirmed:** UserId stamped on more events.
+- **Confirmed:** Order scan-history panel.
+- **Confirmed:** Single customer/seller delete needs PIN + reason.
+- **Confirmed:** Scanned plant barcode locked.
+- **Confirmed:** Draft refused as a status target.
+- **Confirmed:** Reset stays non-destructive.
+- **Confirmed:** 500s hide exception text.
+- **Confirmed:** Import caps and paging.
+
+
+## Owner revision — station and mobile attribution, 2026-11-22
+
+> Recovered from the salvage branch; unverified. The sale-day docs and the scan-history "Account" column follow it.
+
+Supersedes the earlier "per station only" decision. Fixed stations use shared
+station logins; phone and ad hoc scanner operators use individual volunteer
+logins. A phone dedicated to a fixed station follows the station rule. On a
+mobile/ad hoc handoff, sign out and sign in as the new operator. No per-scan
+identity prompt is added. Existing account creation and event UserId attribution
+already support both; no account or data migration is needed. Account provisioning
+and role assignment remain the sale supervisor's setup task.
+
+The order history column is now "Account" and the sale-day account, morning-of
+and audit instructions describe the split. Historic events are not backfilled.

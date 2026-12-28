@@ -11,7 +11,7 @@ const SOURCE_LABELS: Record<FulfillmentEventSource, string> = {
 
 /**
  * The order's scan history: when, what happened, which write path and which
- * signed-in account (a station login on sale day, not a volunteer's name). The
+ * signed-in account (shared for a fixed station, individual for mobile/ad hoc use). The
  * API has returned user and source since attribution landed; nothing showed them.
  */
 export function OrderScanHistory({ orderId }: { orderId: string }) {
@@ -47,7 +47,7 @@ export function OrderScanHistory({ orderId }: { orderId: string }) {
                 <th className="py-1 pr-3">When</th>
                 <th className="py-1 pr-3">Result</th>
                 <th className="py-1 pr-3">How</th>
-                <th className="py-1 pr-3">Station login</th>
+                <th className="py-1 pr-3">Account</th>
                 <th className="py-1">Details</th>
               </tr>
             </thead>
