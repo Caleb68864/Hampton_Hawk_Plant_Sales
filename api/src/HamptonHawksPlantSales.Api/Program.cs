@@ -236,7 +236,7 @@ if (forwardedHeadersOptions is not null)
 app.Use(async (httpContext, next) =>
 {
     HamptonHawksPlantSales.Infrastructure.Services.AdminPinGuard.ClientKey =
-        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        HamptonHawksPlantSales.Infrastructure.Services.AdminPinFailures.KeyFor(httpContext.Connection.RemoteIpAddress);
     await next();
 });
 

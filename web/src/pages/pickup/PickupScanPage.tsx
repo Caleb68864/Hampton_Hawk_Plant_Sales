@@ -18,7 +18,6 @@ import { ManualFulfillModal } from '@/components/pickup/ManualFulfillModal.js';
 import { getScanDisplayFields, getScanResultMessage } from '@/components/pickup/scanFeedbackText.js';
 import { BackToStationHomeButton } from '@/components/shared/BackToStationHomeButton.js';
 import { useScanWorkflow } from '@/hooks/useScanWorkflow.js';
-import { useAppStore } from '@/stores/appStore.js';
 import { useAuthStore } from '@/stores/authStore.js';
 import { useKioskStore } from '@/stores/kioskStore.js';
 import { ordersApi } from '@/api/orders.js';
@@ -42,7 +41,6 @@ export function PickupScanPage() {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
   const audio = useAudio();
-  const saleClosed = useAppStore((s) => s.saleClosed);
   const openPinModal = useAuthStore((s) => s.openPinModal);
   const isPickupKiosk = useKioskStore((s) => s.session?.profile === 'pickup');
 
@@ -592,7 +590,6 @@ export function PickupScanPage() {
       <ManualFulfillModal
         isOpen={showManualModal}
         lines={currentOrder.lines}
-        saleClosed={saleClosed}
         onFulfill={handleManualFulfill}
         onCancel={handleManualClose}
         error={actionError}

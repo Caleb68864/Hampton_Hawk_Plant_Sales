@@ -30,6 +30,11 @@ public class WalkUpRegisterService : IWalkUpRegisterService
 
     public async Task<OrderResponse> CreateDraftAsync(CreateDraftRequest request)
     {
+        // Close Sale ends new register sales; open drafts can still be closed or
+        // cancelled, and pickup of pre-orders continues.
+        if (await _adminService.IsSaleClosedAsync())
+            throw new ValidationException("Sales are closed. An admin can reopen them from Settings.");
+
         // Two registers can allocate the same number in the same instant; the unique
         // index rejects the loser, and re-probing gets it the next free number.
         const int maxAttempts = 3;

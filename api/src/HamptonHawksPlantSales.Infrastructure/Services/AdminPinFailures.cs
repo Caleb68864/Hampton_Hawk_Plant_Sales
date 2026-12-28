@@ -27,6 +27,23 @@ public static class AdminPinFailures
     /// <summary>Monotonic time source; tests replace it.</summary>
     public static Func<TimeSpan> Elapsed { get; set; } = () => Stopwatch.GetElapsedTime(0);
 
+    /// <summary>
+    /// The lockout bucket for a client address. An IPv4-mapped IPv6 address
+    /// (::ffff:a.b.c.d) is the same client as a.b.c.d, and an IPv6 client owns a whole
+    /// /64, so rotating the low 64 bits must not hand out a fresh budget per guess.
+    /// </summary>
+    public static string KeyFor(System.Net.IPAddress? address)
+    {
+        if (address == null) return "unknown";
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+            return address.ToString();
+
+        var bytes = address.GetAddressBytes();
+        Array.Clear(bytes, 8, 8);
+        return new System.Net.IPAddress(bytes).ToString() + "/64";
+    }
+
     private static long NowTicks() => Elapsed().Ticks;
 
     public static bool IsLockedOut(string clientKey)

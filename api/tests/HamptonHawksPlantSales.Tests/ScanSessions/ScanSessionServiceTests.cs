@@ -317,7 +317,7 @@ public class ScanSessionServiceTests
     }
 
     [Fact]
-    public async Task ScanInSession_SaleClosed_ReturnsSaleClosedBlocked()
+    public async Task ScanInSession_SaleClosed_StillAcceptsPickup()
     {
         using var db = CreateDb();
         var customer = SeedCustomer(db, "PLB-iiiiiiii");
@@ -337,7 +337,9 @@ public class ScanSessionServiceTests
 
         var result = await closedService.ScanInSessionAsync(session.Id, "BC-I1");
 
-        result.Result.Should().Be(ScanSessionResult.SaleClosedBlocked);
+        result.Result.Should().NotBe(ScanSessionResult.SaleClosedBlocked);
+        result.Result.Should().Be(ScanSessionResult.Accepted);
+        (await db.OrderLines.FindAsync(line.Id))!.QtyFulfilled.Should().Be(1);
     }
 
     [Fact]

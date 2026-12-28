@@ -110,7 +110,7 @@ export function KioskLayout() {
 
       {saleClosed && (
         <div className="border-y border-red-800 bg-red-700 py-2 text-center text-sm font-semibold text-white">
-          SALE CLOSED: scanning disabled
+          SALE CLOSED: no new walk-up sales (pickup continues)
         </div>
       )}
 

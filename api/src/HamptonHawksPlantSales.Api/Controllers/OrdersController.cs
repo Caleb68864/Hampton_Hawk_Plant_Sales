@@ -138,6 +138,7 @@ public class OrdersController : ControllerBase
     /// Used to wipe the orders table before a fresh import.
     /// </summary>
     [HttpDelete("all")]
+    [Authorize(Policy = "AdminOnly")]
     [RequiresAdminPin]
     [ProducesResponseType(typeof(ApiResponse<int>), 200)]
     public async Task<IActionResult> DeleteAll()
@@ -150,6 +151,7 @@ public class OrdersController : ControllerBase
     /// Regenerates the Barcode column for every existing order from its OrderNumber. Admin PIN required.
     /// </summary>
     [HttpPost("regenerate-barcodes")]
+    [Authorize(Policy = "AdminOnly")]
     [RequiresAdminPin]
     [ProducesResponseType(typeof(ApiResponse<int>), 200)]
     public async Task<IActionResult> RegenerateBarcodes()

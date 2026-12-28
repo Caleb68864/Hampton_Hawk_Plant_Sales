@@ -107,89 +107,55 @@ public class FulfillmentServiceTests
     // --- SaleClosed Blocks Tests ---
 
     [Fact]
-    public async Task Scan_WhenSaleClosed_ReturnsSaleClosedBlocked()
+    public async Task Scan_WhenSaleClosed_StillAcceptsPickup()
     {
-        // Arrange
+        // Close Sale ends new sales; customers still collect pre-orders (owner decision).
         using var db = CreateDb();
-        var (service, _) = CreateService(db, saleClosed: true);
-        var orderId = await SeedOpenOrderAsync(db);
-
-        // Act
-        var result = await service.ScanAsync(orderId, "SOME-BARCODE");
-
-        // Assert
-        result.Result.Should().Be(FulfillmentResult.SaleClosedBlocked);
-        result.OrderId.Should().Be(orderId);
-
-        var evt = await db.FulfillmentEvents.OrderByDescending(e => e.CreatedAt).FirstAsync();
-        evt.Message.Should().Contain("What happened:");
-        evt.Message.Should().Contain("What to do next:");
-        evt.Message.Should().Contain("Sales are currently closed");
-    }
-
-    [Fact]
-    public async Task UndoLastScan_WhenSaleClosed_ReturnsSaleClosedBlocked()
-    {
-        // Arrange
-        using var db = CreateDb();
-        var (service, _) = CreateService(db, saleClosed: true);
-        var orderId = Guid.NewGuid();
-
-        // Act
-        var result = await service.UndoLastScanAsync(orderId, "test", "tester");
-
-        // Assert
-        result.Result.Should().Be(FulfillmentResult.SaleClosedBlocked);
-        result.OrderId.Should().Be(orderId);
-
-        var evt = await db.FulfillmentEvents.OrderByDescending(e => e.CreatedAt).FirstAsync();
-        evt.Message.Should().Contain("What happened:");
-        evt.Message.Should().Contain("What to do next:");
-        evt.Message.Should().Contain("Sales are currently closed");
-    }
-
-
-    [Fact]
-    public async Task UndoLastScan_WhenSaleClosed_DoesNotModifyInventoryOrFulfillment()
-    {
-        using var db = CreateDb();
-        var plant = TestDataBuilder.CreatePlant(barcode: "BC-UNDO-CLOSED");
+        var plant = TestDataBuilder.CreatePlant(sku: "CLOSED-1", barcode: "BC-CLOSED-1");
         var customer = TestDataBuilder.CreateCustomer();
-        var order = TestDataBuilder.CreateOrder(customer.Id, OrderStatus.InProgress);
-        var line = TestDataBuilder.CreateOrderLine(order.Id, plant.Id, qtyOrdered: 3, qtyFulfilled: 1);
-        var inventory = TestDataBuilder.CreateInventory(plant.Id, onHandQty: 9);
-        var acceptedEvent = new FulfillmentEvent
-        {
-            OrderId = order.Id,
-            PlantCatalogId = plant.Id,
-            Barcode = plant.Barcode,
-            Result = FulfillmentResult.Accepted,
-            Message = "seed accepted event"
-        };
-
+        var order = TestDataBuilder.CreateOrder(customer.Id, OrderStatus.Open);
+        var line = TestDataBuilder.CreateOrderLine(order.Id, plant.Id, qtyOrdered: 2);
+        var inventory = TestDataBuilder.CreateInventory(plant.Id, onHandQty: 5);
         db.PlantCatalogs.Add(plant);
         db.Customers.Add(customer);
         db.Orders.Add(order);
         db.OrderLines.Add(line);
         db.Inventories.Add(inventory);
-        db.FulfillmentEvents.Add(acceptedEvent);
         await db.SaveChangesAsync();
-
         var (service, _) = CreateService(db, saleClosed: true);
 
+        var result = await service.ScanAsync(order.Id, "BC-CLOSED-1");
+
+        result.Result.Should().Be(FulfillmentResult.Accepted);
+        (await db.OrderLines.FindAsync(line.Id))!.QtyFulfilled.Should().Be(1);
+        (await db.Inventories.FindAsync(inventory.Id))!.OnHandQty.Should().Be(4);
+    }
+
+
+    [Fact]
+    public async Task UndoLastScan_WhenSaleClosed_StillUndoes()
+    {
+        using var db = CreateDb();
+        var plant = TestDataBuilder.CreatePlant(sku: "CLOSED-1", barcode: "BC-CLOSED-1");
+        var customer = TestDataBuilder.CreateCustomer();
+        var order = TestDataBuilder.CreateOrder(customer.Id, OrderStatus.Open);
+        var line = TestDataBuilder.CreateOrderLine(order.Id, plant.Id, qtyOrdered: 2);
+        var inventory = TestDataBuilder.CreateInventory(plant.Id, onHandQty: 5);
+        db.PlantCatalogs.Add(plant);
+        db.Customers.Add(customer);
+        db.Orders.Add(order);
+        db.OrderLines.Add(line);
+        db.Inventories.Add(inventory);
+        await db.SaveChangesAsync();
+        var (open, _) = CreateService(db);
+        await open.ScanAsync(order.Id, "BC-CLOSED-1");
+
+        var (service, _) = CreateService(db, saleClosed: true);
         var result = await service.UndoLastScanAsync(order.Id, "test", "tester");
 
-        result.Result.Should().Be(FulfillmentResult.SaleClosedBlocked);
-
-        var updatedLine = await db.OrderLines.FindAsync(line.Id);
-        var updatedInventory = await db.Inventories.FindAsync(inventory.Id);
-        updatedLine!.QtyFulfilled.Should().Be(1);
-        updatedInventory!.OnHandQty.Should().Be(9);
-
-        var activeAcceptedEvents = await db.FulfillmentEvents
-            .Where(e => e.OrderId == order.Id && e.Result == FulfillmentResult.Accepted && e.DeletedAt == null)
-            .CountAsync();
-        activeAcceptedEvents.Should().Be(1);
+        result.Result.Should().NotBe(FulfillmentResult.SaleClosedBlocked);
+        (await db.OrderLines.FindAsync(line.Id))!.QtyFulfilled.Should().Be(0);
+        (await db.Inventories.FindAsync(inventory.Id))!.OnHandQty.Should().Be(5);
     }
 
     [Fact]
@@ -297,29 +263,31 @@ public class FulfillmentServiceTests
     }
 
     [Fact]
-    public async Task ManualFulfill_WhenSaleClosed_ReturnsSaleClosedBlocked()
+    public async Task ManualFulfill_WhenSaleClosed_StillFulfils()
     {
         using var db = CreateDb();
+        var plant = TestDataBuilder.CreatePlant(sku: "CLOSED-1", barcode: "BC-CLOSED-1");
         var customer = TestDataBuilder.CreateCustomer();
-        var order = TestDataBuilder.CreateOrder(customer.Id);
+        var order = TestDataBuilder.CreateOrder(customer.Id, OrderStatus.Open);
+        var line = TestDataBuilder.CreateOrderLine(order.Id, plant.Id, qtyOrdered: 2);
+        var inventory = TestDataBuilder.CreateInventory(plant.Id, onHandQty: 5);
+        db.PlantCatalogs.Add(plant);
         db.Customers.Add(customer);
         db.Orders.Add(order);
+        db.OrderLines.Add(line);
+        db.Inventories.Add(inventory);
         await db.SaveChangesAsync();
-
         var (service, _) = CreateService(db, saleClosed: true);
 
         var result = await service.ManualFulfillAsync(order.Id, new HamptonHawksPlantSales.Core.DTOs.ManualFulfillRequest
         {
-            OrderLineId = Guid.NewGuid(),
-            Reason = "Sale closed test",
+            OrderLineId = line.Id,
+            Reason = "Label missing",
             OperatorName = "Pickup Operator"
         });
 
-        result.Result.Should().Be(FulfillmentResult.SaleClosedBlocked);
-
-        var evt = await db.FulfillmentEvents.OrderByDescending(e => e.CreatedAt).FirstAsync();
-        evt.Result.Should().Be(FulfillmentResult.SaleClosedBlocked);
-        evt.Message.Should().Contain("Sales are currently closed");
+        result.Result.Should().Be(FulfillmentResult.Accepted);
+        (await db.OrderLines.FindAsync(line.Id))!.QtyFulfilled.Should().Be(1);
     }
 
     // --- Wrong Order / Not Found / Already Fulfilled Tests ---
@@ -575,22 +543,6 @@ public class FulfillmentServiceTests
         events[0].Result.Should().Be(FulfillmentResult.OutOfStock);
     }
 
-    [Fact]
-    public async Task Scan_SaleClosedBlocked_CreatesFulfillmentEvent()
-    {
-        // Arrange
-        using var db = CreateDb();
-        var (service, _) = CreateService(db, saleClosed: true);
-        var orderId = await SeedOpenOrderAsync(db);
-
-        // Act
-        await service.ScanAsync(orderId, "ANY-BARCODE");
-
-        // Assert
-        var events = db.FulfillmentEvents.Where(e => e.OrderId == orderId).ToList();
-        events.Should().HaveCount(1);
-        events[0].Result.Should().Be(FulfillmentResult.SaleClosedBlocked);
-    }
 
     // --- EP-07: Undo Last Scan Tests ---
 

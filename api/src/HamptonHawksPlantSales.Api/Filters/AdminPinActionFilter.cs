@@ -52,9 +52,21 @@ public class AdminPinActionFilter : IAsyncActionFilter
             || HttpMethods.IsPatch(method)
             || HttpMethods.IsDelete(method);
 
+        var clientKey = ClientKey(httpContext);
+
+        // No PIN sent is not a guess: refuse without spending the client's budget, so
+        // requests that carry no PIN cannot lock a shared address out of real PIN use.
+        if (string.IsNullOrWhiteSpace(pin))
+        {
+            context.Result = new JsonResult(ApiResponse<object>.Fail("Invalid or missing admin PIN."))
+            {
+                StatusCode = 403
+            };
+            return;
+        }
+
         // Only failures count toward the lockout: a volunteer using the PIN correctly
         // all day must never be throttled, but a client guessing PINs is cut off.
-        var clientKey = ClientKey(httpContext);
         if (!AdminPinFailures.TryReserve(clientKey))
         {
             _logger.LogWarning("Admin PIN locked out for {Client} (user {User}).",
@@ -68,7 +80,7 @@ public class AdminPinActionFilter : IAsyncActionFilter
 
         // Fail closed when no PIN is configured, and compare in constant time so the
         // response timing does not leak how much of a guess matched.
-        if (string.IsNullOrWhiteSpace(pin) || !PinMatches(pin, expectedPin))
+        if (!PinMatches(pin, expectedPin))
         {
             _logger.LogWarning("Admin PIN rejected for user {User} from {Client} on {Method} {Path}.",
                 httpContext.User.Identity?.Name ?? "anonymous", clientKey, method, httpContext.Request.Path);
@@ -115,6 +127,6 @@ public class AdminPinActionFilter : IAsyncActionFilter
         // replaced it with the client address that proxy reported. With no proxy
         // trusted, every client behind one shares a key, which is acceptable: the
         // lockout is per-window and short.
-        return httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return AdminPinFailures.KeyFor(httpContext.Connection.RemoteIpAddress);
     }
 }

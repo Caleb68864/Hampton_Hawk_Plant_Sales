@@ -254,6 +254,9 @@ namespace HamptonHawksPlantSales.Infrastructure.Data.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("OrderLineId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("PlantCatalogId")
                         .HasColumnType("uuid");
 

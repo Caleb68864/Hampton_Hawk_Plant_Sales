@@ -101,7 +101,7 @@ export function AppLayout() {
           <div
             className="joy-shadow-plum mx-auto max-w-6xl rounded-lg border border-red-200 bg-[color:var(--joy-paper)] px-4 py-2 text-center text-sm font-semibold text-red-700"
           >
-            SALE CLOSED: scanning disabled
+            SALE CLOSED: no new walk-up sales (pickup continues)
           </div>
         </div>
       )}

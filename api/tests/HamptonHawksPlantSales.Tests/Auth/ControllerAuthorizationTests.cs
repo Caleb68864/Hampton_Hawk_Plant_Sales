@@ -121,6 +121,18 @@ public class ControllerAuthorizationTests
         Assert.NotNull(GetClassAuthorize<OrdersController>());
     }
 
+    // ── Order-wide destructive actions are admin-only, not just PIN-gated ──
+
+    [Theory]
+    [InlineData("DeleteAll")]
+    [InlineData("RegenerateBarcodes")]
+    public void OrdersController_OrderWideActions_AreAdminOnly(string action)
+    {
+        var attr = typeof(OrdersController).GetMethod(action)?.GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(attr);
+        Assert.Equal("AdminOnly", attr!.Policy);
+    }
+
     // ── Auth controller is explicitly public for login ──
 
     [Fact]

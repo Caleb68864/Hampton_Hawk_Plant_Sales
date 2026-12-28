@@ -114,7 +114,7 @@ Navigate to **Settings** (Admin only).
 2. Enter the admin PIN.
 3. Provide a reason (e.g., "Fundraiser ended").
 
-This blocks new orders, modifications, pickup scanning, and imports.
+This stops new register / walk-up sales. Pickup scanning for pre-orders keeps working, and a register sale already open can still be closed or cancelled.
 
 ### Reopening the Sale
 

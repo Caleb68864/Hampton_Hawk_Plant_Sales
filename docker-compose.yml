@@ -29,12 +29,16 @@ services:
       # LAN (plain http)". On = session cookies lose the Secure attribute on
       # plain-http requests so phones can stay logged in; https still gets Secure.
       Session__AllowInsecureCookieOverHttp: "${Session__AllowInsecureCookieOverHttp:-}"
-      # Who may set X-Forwarded-For / X-Forwarded-Proto on this API's behalf. Empty
-      # -- the default, and what this LAN stack wants -- means nobody: the headers
-      # are not read at all, so a phone that reaches :8080 directly cannot claim
-      # https or forge its own address. Name a proxy only if one really terminates
-      # TLS in front. See README, "Behind a reverse proxy".
-      ForwardedHeaders__KnownProxies: "${ForwardedHeaders__KnownProxies:-}"
+      # Who may set X-Forwarded-For / X-Forwarded-Proto on this API's behalf: the
+      # `web` container (nginx), and only it. The API only accepts IP addresses, so
+      # `web` is pinned to a fixed address on a fixed subnet (see `networks` below)
+      # and that address is named here. With it the per-client admin-PIN lockout and
+      # the login throttle see each station's real address instead of one shared
+      # address for the whole venue. A phone that reaches :8080 directly arrives from
+      # the bridge gateway, not from `web`, so it still cannot claim https or forge
+      # its own address. Set it empty in .env to trust nobody. See README, "Behind a
+      # reverse proxy".
+      ForwardedHeaders__KnownProxies: "${ForwardedHeaders__KnownProxies:-172.29.88.10}"
       ForwardedHeaders__KnownNetworks: "${ForwardedHeaders__KnownNetworks:-}"
     depends_on:
       postgres:
@@ -51,8 +55,21 @@ services:
     build: ./web
     depends_on:
       - api
+    networks:
+      default:
+        # Fixed so the API can name it as its one trusted proxy (see `api`).
+        ipv4_address: 172.29.88.10
     ports:
       - "0.0.0.0:3000:80"
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed and private to this stack. If the host already uses 172.29.88.0/24,
+        # `compose up` fails with "Pool overlaps": change this, web's ipv4_address and the
+        # api default together (README, "Behind a reverse proxy").
+        - subnet: 172.29.88.0/24
 
 volumes:
   postgres_data:
